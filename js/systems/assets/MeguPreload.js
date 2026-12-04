@@ -22,6 +22,8 @@ Object.assign(Main.prototype, {
         'Loader source:', file.src || '(not reported)', 'File type:', file.type || '(unknown)');
     });
     ['care','outing','store','megu','options','charging_room','gym','footer','food_picker','evolution_picker','furniture_picker','accessory_picker','accessory_editor','friend_invite','friend_visit','message_board','friend_visit_room','walk','adventure','take_photo','level_reward'].forEach(name => this.load.json('megu-menu-' + name, 'js/config/menus/' + name + '.json'));
+    this.load.json('login-bonus', 'assets/json/login_bonus.json');
+    this.load.image('login-bonus-bg', 'assets/menus/bg_message_big@2x.png');
     this.load.json('background-description', ART.backgroundDescription);
     this.load.json('megu-description', ART.meguDescription);
     // Queue thumbnail metadata after the description JSON arrives, within the
@@ -110,6 +112,7 @@ Object.assign(Main.prototype, {
     this.load.audio('character-changing-sfx', ART.characterChangingSfx);
     this.load.audio('level-up-sfx', ART.levelUpSfx);
     this.load.audio('house-changed-sfx', ART.houseChangedSfx);
+    this.load.audio('stroll-continuation-sfx', 'assets/sound/sfx/SE_Continuation.wav');
     this.load.audio('house-complete-sfx', 'assets/sound/sfx/SE_Complete.wav');
     this.load.audio('pet-sfx', ART.petSfx);
     this.load.audio('friend-join-sfx', 'assets/sound/sfx/SE_Complete.wav');
@@ -125,6 +128,7 @@ Object.assign(Main.prototype, {
     this.load.audio('happy3-sfx', ART.happySfx3);
     this.load.image('base-stats', ART.baseStats);
     this.load.image('visit-bar', ART.visitBar);
+    this.load.image('visit-footer', 'assets/menus/botton_bar_visit@2x.png');
     this.load.image('message-board-ui-background', 'assets/message_board/board_ready@2x.png');
     this.load.image('message-board-close', 'assets/menus/buttons/btn_close.png');
     this.load.image('message-board-ok', 'assets/menus/buttons/btn_ok@2x.png');

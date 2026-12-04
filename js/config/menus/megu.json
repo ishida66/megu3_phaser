@@ -30,6 +30,12 @@
       "y": 690,
       "width": 98,
       "height": 74
+    },
+    "study_room": {
+      "x": 208,
+      "y": 143,
+      "width": 85,
+      "height": 85
     }
   }
 }

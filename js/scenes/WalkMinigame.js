@@ -853,6 +853,22 @@ class WalkMinigame extends Phaser.Scene {
   finishWalk() {
     if (this.ending) return;
     this.ending = true;
+    if (this.round >= 9 && this.lives > 0) {
+      const main = this.mainScene;
+      const eligible = [...new Set((main?.furnitureDescriptionRows || [])
+        .filter(row => row && row.id != null && String(row.not_sale).trim() === '1')
+        .map(row => String(row.id).trim().toLowerCase())
+        .filter(id => /^\d+$/.test(id) && ![99998, 99999].includes(Number(id))))];
+      const id = eligible.length ? eligible[Phaser.Math.Between(0, eligible.length - 1)] : null;
+      const elixir = Math.random() < 0.10;
+      if (elixir) GAME_ATTRIBUTES.elixir = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.elixir) || 0)) + 1;
+      if (id !== null) main.addFurnitureToInventory(id, 1, 'game');
+      else console.error('[Walk] No eligible not_sale furniture in furniture_description.json');
+      const rewards = [];
+      if (id !== null) rewards.push({ type:'furniture', id });
+      if (elixir) rewards.push({ key:'elixir' });
+      enqueueMeguItemRewards(rewards, {verb: "found"});
+    }
     this.cameras.main.fadeOut(350, 0, 0, 0);
     this.time.delayedCall(370, () => this.returnHome());
   }
@@ -877,6 +893,7 @@ class WalkMinigame extends Phaser.Scene {
           if (main.input?.manager) main.input.manager.enabled = true;
           if (main.cameras?.main) { main.cameras.main.resetFX(); main.cameras.main.setAlpha(1); }
           manager.bringToTop('default');
+          main.updateGameAttributeDisplay?.();
           if (main.bgmSound) { main.bgmSound.setVolume(main.musicVolume); if (!main.bgmSound.isPlaying) main.bgmSound.play(); }
         }
       } catch (e) { console.error('[Walk] Home recovery failed', e); }

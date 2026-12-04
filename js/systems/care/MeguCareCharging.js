@@ -1,18 +1,7 @@
 /* MeguCareCharging: Main-scene methods extracted from game.js. */
 Object.assign(Main.prototype, {
     openNameChangeUi() {
-      const screen = document.getElementById('megu-namechange-screen');
-      const userInput = document.getElementById('megu-new-username');
-      const petInput = document.getElementById('megu-new-petname');
-      const personalMessageInput = document.getElementById('megu-new-personal-message');
-      const message = document.getElementById('megu-namechange-message');
-      if (!screen || !userInput || !petInput || !personalMessageInput) return;
-      userInput.value = String(GAME_ATTRIBUTES.userName || '');
-      petInput.value = String(GAME_ATTRIBUTES.petName || '');
-      personalMessageInput.value = String(GAME_ATTRIBUTES.personalMessage || '');
-      message.textContent = '';
-      screen.hidden = false;
-      userInput.focus();
+      MeguRoomCommon.openProfile();
     },
     openChargingRoom() {
       if (this.chargingRoomActive || this.chargingRoomClosing) return;
@@ -22,31 +11,21 @@ Object.assign(Main.prototype, {
       this.endPetting();
       // Prevent the home navigation hitboxes from receiving input while the
       // Charging Room is active. Options is intentionally left available.
-      [this.careMenuButton, this.outingMenuButton, this.storeMenuButton, this.meguMenuButton]
-        .forEach(button => { if (button && button.input) button.input.enabled = false; });
+      MeguRoomCommon.navigation(this, false);
       this.chargingRoomObjects = [];
       this.chargingRoomBlinkUntil = 0;
       this.chargingRoomNextBlinkAt = (this.time ? this.time.now : 0) + Phaser.Math.Between(2200, 4800);
-      if (this.meguMessageTimer) { this.meguMessageTimer.remove(false); this.meguMessageTimer = null; }
-      if (this.meguMessageContainer && this.meguMessageContainer.active) this.meguMessageContainer.destroy(true);
-      this.meguMessageContainer = null;
-      if (this.meguVoiceSounds) this.meguVoiceSounds.forEach(sound => { if (sound && sound.isPlaying) sound.stop(); });
-      this.currentMeguVoiceKey = '';
+      MeguRoomCommon.silence(this);
       if (this.dailyChargeAnimationRun) this.dailyChargeAnimationRun.cleanup();
       this.pendingFullChargeEvolution = false;
   
       const camera = this.cameras && this.cameras.main;
       const buildRoom = () => {
         if (!this.chargingRoomActive) return;
-        const add = object => { this.chargingRoomObjects.push(object); return object; };
+        const add = MeguRoomCommon.track(this.chargingRoomObjects);
         // The Charging Room background replaces only the 640x640 play area.
         // Keep the stats panel and bottom menu UI below the game screen visible.
-        const background = this.textures.exists('charging-room-background')
-          ? add(this.add.image(0, 0, 'charging-room-background').setOrigin(0, 0).setDisplaySize(W, 640))
-          : add(this.add.rectangle(W / 2, 320, W, 640, 0x000000));
-        background.setDepth(50000).setScrollFactor(0).setInteractive({ useHandCursor: false });
-  
-        const atlasKey = meguTextureKey(GAME_ATTRIBUTES.petId || 'ID1', GAME_ATTRIBUTES.shiny === true);
+        add(MeguRoomCommon.background(this, 'charging-room-background', 0x000000));        const atlasKey = meguTextureKey(GAME_ATTRIBUTES.petId || 'ID1', GAME_ATTRIBUTES.shiny === true);
         const texture = this.textures.exists(atlasKey) ? this.textures.get(atlasKey) : null;
         const renderer = this.meguRenderer;
         if (this.characterSprite && this.characterSprite.active && texture && renderer && !renderer.destroyed) {
@@ -54,12 +33,7 @@ Object.assign(Main.prototype, {
           // ground shadow. The Charging Room changes only renderer state,
           // position and outer display depth.
           renderer.setAtlas(atlasKey);
-          renderer.setState(MeguRenderer.STATES.STANDING_1);
-          renderer.setPosition(150, 442);
-          renderer.setFlipX(false);
-          renderer.setRotation(0);
-          renderer.setVisible(true);
-          renderer.setDepth(50001, 50000.5);
+          MeguRoomCommon.idle(renderer, 150, 442, false, 50001, 50000.5);
         }
   
         const addButton = (id, x, y, width, height, callback) => {
@@ -73,8 +47,6 @@ Object.assign(Main.prototype, {
           return zone;
         };
   
-        // Owner/pet name editing remains available here, not on the old MEGU menu.
-        addButton('rename', 19, 542, 85, 85, () => this.openNameChangeUi());
         addButton('random_evolution', 340, 42, 85, 85, () => this.evolveRandom());
         addButton('devolution', 340, 127, 85, 85, () => this.devolution());
         addButton('super_devolution', 340, 212, 85, 85, () => this.openSuperDevolutionPicker());
@@ -127,14 +99,13 @@ Object.assign(Main.prototype, {
       this.chargingRoomClosing = true;
       const camera = this.cameras && this.cameras.main;
       const finish = () => {
-        (this.chargingRoomObjects || []).forEach(object => { if (object && object.active) object.destroy(); });
+        MeguRoomCommon.destroy(this.chargingRoomObjects);
         this.chargingRoomObjects = [];
         this.chargingRoomPowerImage = null;
         this.chargingRoomActive = false;
         this.chargingRoomClosing = false;
         // Restore the four home navigation hitboxes only after leaving the room.
-        [this.careMenuButton, this.outingMenuButton, this.storeMenuButton, this.meguMenuButton]
-          .forEach(button => { if (button && button.input) button.input.enabled = true; });
+        MeguRoomCommon.navigation(this, true);
         this.meguRenderer?.setDepth(4.15);
         this.syncMeguMenuVisibility();
         this.nextMeguVoiceAt = this.time ? this.time.now + Phaser.Math.Between(5000, 10000) : null;

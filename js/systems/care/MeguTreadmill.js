@@ -16,7 +16,7 @@ Object.assign(Main.prototype, {
 
     // Coordinates are measured from the treadmill image's top-left corner.
     // The character's bottom-center is exactly (100, 180) in that space.
-    const treadmill = this.add.image(220, 315, 'megu-gym-treadmill')
+    const treadmill = this.add.image(220, 262, 'megu-gym-treadmill')
       .setOrigin(0, 0).setDepth(50000.75).setScrollFactor(0);
     this.meguTreadmill = {
       treadmill,

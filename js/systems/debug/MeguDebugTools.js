@@ -9,7 +9,7 @@ Object.assign(Main.prototype, {
       const objects = [];
       this.sumoDebugMenuObjects = objects;
       const add = object => { objects.push(object); return object; };
-      add(this.add.rectangle(320, 330, 500, 390, 0x21152c, 0.99).setStrokeStyle(3, 0xffe7ac).setDepth(90));
+      add(this.add.rectangle(320, 370, 500, 490, 0x21152c, 0.99).setStrokeStyle(3, 0xffe7ac).setDepth(90));
       add(this.add.text(320, 225, 'SUMO DEBUG TOOLS', { ...textStyle(20), fontStyle:'bold', color:'#fff2d6' }).setOrigin(0.5).setDepth(91));
       add(this.add.text(320, 270, `Applies to ${characterId}${GAME_ATTRIBUTES.shiny ? ' (Shiny)' : ''}`, { ...textStyle(12), color:'#ffffff' }).setOrigin(0.5).setDepth(91));
       let closed = false;
@@ -60,8 +60,13 @@ Object.assign(Main.prototype, {
         GAME_ATTRIBUTES.lastBossRaceDay = '';
         save();
       });
-      const cancel = add(this.add.rectangle(320, 535, 130, 34, 0x65566b, 1).setStrokeStyle(1, 0xffffff).setDepth(92).setInteractive({ useHandCursor:true }));
-      add(this.add.text(320, 535, 'CLOSE', { ...textStyle(11), color:'#ffffff', fontStyle:'bold' }).setOrigin(0.5).setDepth(93));
+      makeButton(320, 535, 'REFRESH STROLL COOLDOWN', 0x8a6b32, () => {
+        if (!meguHasRole('tester')) return;
+        GAME_ATTRIBUTES.walkCooldownUntil = 0;
+        save();
+      });
+      const cancel = add(this.add.rectangle(320, 595, 130, 34, 0x65566b, 1).setStrokeStyle(1, 0xffffff).setDepth(92).setInteractive({ useHandCursor:true }));
+      add(this.add.text(320, 595, 'CLOSE', { ...textStyle(11), color:'#ffffff', fontStyle:'bold' }).setOrigin(0.5).setDepth(93));
       cancel.on('pointerdown', close);
     },
 });

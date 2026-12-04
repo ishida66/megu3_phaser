@@ -1,6 +1,7 @@
 /* MeguVisitorInteractions: Main-scene methods extracted from game.js. */
 Object.assign(Main.prototype, {
-    prepareForExternalInteraction() {
+    prepareForExternalInteraction(allowDaycare = false) {
+      if (GAME_ATTRIBUTES.inDaycare === true && !allowDaycare) return false;
       // All menus and external controls remain locked until the full food
       // consumption sequence (including the eating animation) has completed.
       if (this.foodSequenceActive || this.foodActionActive) return false;
@@ -10,13 +11,16 @@ Object.assign(Main.prototype, {
       const visit = this.visitingHouse;
       if (!visit) return;
       if (blocked) {
-        // The visitor board and leave button sit above the inventory menu in the
-        // display list, so hide and disable them while a gift picker is active.
+        // Keep the visit footer artwork visible; only block its controls while
+        // a gift picker is active. The picker retains exclusive input.
         if (visit.visitorBoardHit && visit.visitorBoardHit.active) {
           visit.visitorBoardHit.setVisible(false);
           if (visit.visitorBoardHit.input) visit.visitorBoardHit.input.enabled = false;
         }
-        if (visit.quitIcon && visit.quitIcon.active) visit.quitIcon.setVisible(false);
+        if (visit.visitFooter && visit.visitFooter.active) visit.visitFooter.setVisible(true);
+        for (const hit of visit.visitorGiftButtons || []) {
+          if (hit.active && hit.input) hit.input.enabled = false;
+        }
         if (visit.quitHit && visit.quitHit.active) {
           visit.quitHit.setVisible(false);
           if (visit.quitHit.input) visit.quitHit.input.enabled = false;
@@ -41,7 +45,10 @@ Object.assign(Main.prototype, {
         visit.visitorBoardHit.setVisible(true);
         if (visit.visitorBoardHit.input) visit.visitorBoardHit.input.enabled = true;
       }
-      if (visit.quitIcon && visit.quitIcon.active) visit.quitIcon.setVisible(true);
+      if (visit.visitFooter && visit.visitFooter.active) visit.visitFooter.setVisible(true);
+      for (const hit of visit.visitorGiftButtons || []) {
+        if (hit.active && hit.input) hit.input.enabled = true;
+      }
       if (visit.quitHit && visit.quitHit.active) {
         visit.quitHit.setVisible(true);
         if (visit.quitHit.input) visit.quitHit.input.enabled = true;
@@ -342,28 +349,22 @@ Object.assign(Main.prototype, {
       const visitOwnerText=this.add.text(roomLayout('owner_label',18,662,220,22).x,roomLayout('owner_label',18,662,220,22).y,`Owner: ${ownerName}`,visitInfoStyle).setDepth(6.1).setScrollFactor(0);
       const visitPetText=this.add.text(roomLayout('pet_label',18,718,220,22).x,roomLayout('pet_label',18,718,220,22).y,`MEGU: ${visitorPetName}`,visitInfoStyle).setDepth(6.1).setScrollFactor(0);
       const visitMessageText=this.add.text(roomLayout('message_label',18,774,220,22).x,roomLayout('message_label',18,774,220,22).y,`Message: ${ownerMessage}`,{...visitInfoStyle,fontSize:'18px',fontStyle:'normal',wordWrap:{width:220}}).setDepth(6.1).setScrollFactor(0);
+      const visitFooter = this.add.image(0, 844, 'visit-footer').setOrigin(0,0).setDisplaySize(W,106).setDepth(7.2).setScrollFactor(0);
       const visitorGiftButtons = [];
-      const giftPositions = { food: 235, furniture: 375, special: 515 };
-      [
-        { x: 235, label: 'GIFT FOOD', category: 'food' },
-        { x: 375, label: 'GIFT FURNITURE', category: 'furniture' },
-        { x: 515, label: 'GIFT ITEMS', category: 'special' }
-      ].forEach(({x,label,category}) => {
-        const b=roomLayout('gift_'+category,x-55,759,110,42);
-        const bx=b.x+b.width/2,by=b.y+b.height/2;
-        const button=this.add.rectangle(bx, by, b.width, b.height, 0xffd76a, 0.98).setStrokeStyle(2,0x806f5a).setDepth(7.2).setScrollFactor(0);
-        const text=this.add.text(bx,by,label,{fontFamily:'Arial, sans-serif',fontSize:'11px',fontStyle:'bold',color:'#493522',align:'center'}).setOrigin(.5).setDepth(7.3).setScrollFactor(0);
-        const hit=this.add.zone((b.hitboxX??b.x)+(b.hitboxWidth??b.width)/2,(b.hitboxY??b.y)+(b.hitboxHeight??b.height)/2,b.hitboxWidth??b.width,b.hitboxHeight??b.height).setDepth(7.4).setScrollFactor(0).setInteractive({useHandCursor:true});
+      const footerZone = (id,x,y,width,height,depth) => {
+        const b = roomLayout(id,x,y,width,height);
+        return this.add.zone((b.hitboxX??b.x)+(b.hitboxWidth??b.width)/2,(b.hitboxY??b.y)+(b.hitboxHeight??b.height)/2,b.hitboxWidth??b.width,b.hitboxHeight??b.height).setDepth(depth).setScrollFactor(0).setInteractive({useHandCursor:true});
+      };
+      [['food',11],['furniture',134],['special',258]].forEach(([category,x]) => {
+        const hit = footerZone('gift_'+category,x,844,106,106,7.4);
         hit.on('pointerdown',(pointer,localX,localY,event)=>{if(event&&event.stopPropagation)event.stopPropagation();this.openVisitorGiftPicker(category);});
-        visitorGiftButtons.push(button,text,hit);
+        visitorGiftButtons.push(hit);
       });
       const visitorBoardIndex=house.furn.findIndex(object=>object&&this.getFurnitureDefinitionForObject(object)?.boardFlag===true);
       let visitorBoardHit=null;
       if(visitorBoardIndex>=0){const boardObject=house.furn[visitorBoardIndex];visitorBoardHit=this.add.zone(Number(boardObject.x)||320,(Number(boardObject.y)||430)-231,608,462).setDepth(90).setInteractive({useHandCursor:true});visitorBoardHit.on('pointerdown',()=>{if(!this.isUnifiedMenuBlockingHomeInput())this.openMessageBoardUi(true);});}
-      const quitLayout=roomLayout('quit',560,558,64,64);
-      const quitIcon=this.add.image(quitLayout.x+quitLayout.width/2,quitLayout.y+quitLayout.height/2,'visit-back-button').setDisplaySize(quitLayout.width,quitLayout.height).setDepth(91).setScrollFactor(0);
-      const quitHit=this.add.zone((quitLayout.hitboxX??554)+(quitLayout.hitboxWidth??76)/2,(quitLayout.hitboxY??552)+(quitLayout.hitboxHeight??76)/2,quitLayout.hitboxWidth??76,quitLayout.hitboxHeight??76).setDepth(92).setScrollFactor(0).setInteractive({useHandCursor:true});
-      quitHit.on('pointerdown',()=>this.leaveFriendHouse());
+      const quitHit=footerZone('quit',507,847,133,100,92);
+      quitHit.on('pointerdown',(pointer,localX,localY,event)=>{if(event&&event.stopPropagation)event.stopPropagation();this.leaveFriendHouse();});
       const roomTitle=roomLayout('house_title',12,14,300,20);
       const title=this.add.text(roomTitle.x,roomTitle.y,`${visitorPetName}'s house`,{fontFamily:'Arial, sans-serif',fontSize:'16px',fontStyle:'bold',color:'#FFFFFF',stroke:'#000000',strokeThickness:4,padding:{x:1,y:1}}).setOrigin(0,0).setDepth(89).setScrollFactor(0);
       // A visitor room is a single-player viewing session: dismiss every invited
@@ -375,7 +376,7 @@ Object.assign(Main.prototype, {
       if (this.meguMessageContainer && this.meguMessageContainer.active) this.meguMessageContainer.destroy(true);
       this.meguMessageContainer = null;
       this.visitorGiftStatusLoading = false;
-      this.visitingHouse={house,bgSprite,propSprites,hostRenderer,hostBase,hostPetTarget,visitBar,visitOwnerText,visitPetText,visitMessageText,visitorGiftButtons,visitorBoardHit,quitIcon,quitHit,title,homeUiObjects,homeBgmTrackId};
+      this.visitingHouse={house,bgSprite,propSprites,hostRenderer,hostBase,hostPetTarget,visitBar,visitOwnerText,visitPetText,visitMessageText,visitorGiftButtons,visitorBoardHit,visitFooter,quitHit,title,homeUiObjects,homeBgmTrackId};
       uncommittedHostRenderer=null;
       this.closeFooterMenu();
       const visitingBgmTrackId = this.getConfiguredHouseBgmTrackId(house.furn);
@@ -394,7 +395,7 @@ Object.assign(Main.prototype, {
         const partial=this.visitingHouse;
         try { await this.playJukeboxTrack(homeBgmTrackId); } catch (bgmError) { console.warn('[MEGU] Could not restore home BGM after failed visit:', bgmError); }
         if(partial) {
-          [partial.bgSprite,...partial.propSprites,this.visitorHostAccessorySprite,partial.visitBar,partial.visitOwnerText,partial.visitPetText,partial.visitMessageText,partial.visitorBoardHit,partial.quitIcon,partial.quitHit,partial.giftPickerInputShield,partial.title]
+          [partial.bgSprite,...partial.propSprites,this.visitorHostAccessorySprite,partial.visitBar,partial.visitOwnerText,partial.visitPetText,partial.visitMessageText,...(partial.visitorGiftButtons||[]),partial.visitorBoardHit,partial.visitFooter,partial.quitHit,partial.giftPickerInputShield,partial.title]
             .forEach(object=>{if(object&&object.active)object.destroy();});
           if(partial.hostRenderer)partial.hostRenderer.destroy();
           this.visitingHouse=null;
@@ -489,7 +490,7 @@ Object.assign(Main.prototype, {
       });
       try {
         await fadeCamera(false);
-        [visit.bgSprite,...visit.propSprites,this.visitorHostAccessorySprite,visit.visitBar,visit.visitOwnerText,visit.visitPetText,visit.visitMessageText,...(visit.visitorGiftButtons||[]),visit.visitorBoardHit,visit.quitIcon,visit.quitHit,visit.giftPickerInputShield,visit.title]
+        [visit.bgSprite,...visit.propSprites,this.visitorHostAccessorySprite,visit.visitBar,visit.visitOwnerText,visit.visitPetText,visit.visitMessageText,...(visit.visitorGiftButtons||[]),visit.visitorBoardHit,visit.visitFooter,visit.quitHit,visit.giftPickerInputShield,visit.title]
           .forEach(object=>{if(object&&object.active)object.destroy();});
         if(visit.hostRenderer)visit.hostRenderer.destroy();
         this.visitingHouse=null;

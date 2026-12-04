@@ -599,11 +599,37 @@ class AdventureMinigame extends Phaser.Scene {
     // camera fade event is missed or the scene clock is interrupted.
     this._quitFallbackTimer = setTimeout(beginReturn, fadeStarted ? fadeDuration + 400 : 0);
   }
+  grantAdventureRewards(main) {
+    const root = this.cache.json.get('adventure-description') || {};
+    const entries = (root.application || root).adventure || [];
+    const destination = entries.find((entry, index) => String(entry?.id ?? index + 1) === this.adventureId);
+    const normalizeIds = values => [...new Set(values.map(value => String(value).trim()).filter(id => /^\d+$/.test(id)))];
+    let eligible = normalizeIds(Array.isArray(destination?.items) ? destination.items : []);
+    if (!eligible.length) {
+      eligible = normalizeIds((main.furnitureDescriptionRows || [])
+        .filter(row => row && String(row.not_sale).trim() === '1')
+        .map(row => row.id)).filter(id => ![99998, 99999].includes(Number(id)));
+    }
+    const rewards = [];
+    if (eligible.length) {
+      const id = eligible[Phaser.Math.Between(0, eligible.length - 1)];
+      main.addFurnitureToInventory(id, 1, 'game');
+      rewards.push({ type: 'furniture', id });
+    } else console.error('[Adventure] No eligible furniture reward for destination', this.adventureId);
+    if (Math.random() < 0.01) {
+      const keys = ['elixir', 'voltaminLite', 'voltamin'];
+      const key = keys[Phaser.Math.Between(0, keys.length - 1)];
+      GAME_ATTRIBUTES[key] = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[key]) || 0)) + 1;
+      rewards.push({ key });
+    }
+    if (rewards.length) enqueueMeguItemRewards(rewards, { verb: 'found' });
+  }
   returnHome() {
     if (this._returned) return;
     this._returned = true;
     const manager = this.game && this.game.scene;
     const main = this.mainScene || (manager && manager.getScene('default'));
+    if (main) this.grantAdventureRewards(main);
     let recoveryDone = false;
     const recover = () => {
       if (recoveryDone) return;

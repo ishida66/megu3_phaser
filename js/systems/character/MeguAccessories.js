@@ -63,6 +63,10 @@ Object.assign(Main.prototype, {
       flip: !!pose.flip
     };
   },
+  setHomeAccessoryVisibility(visible) {
+    const overlays = new Set([this.accessoryHomeSprite, ...(this.accessoryHomeSpriteItems || [])]);
+    overlays.forEach(sprite => { if (sprite?.active) sprite.setVisible(visible); });
+  },
   syncAccessoryForSprite(scene, characterSprite, propertyName = 'accessorySprite', depth = null, accessoryData = null) {
     const isPlayerAccessoryProperty = ['accessoryHomeSprite', 'accessoryMeguSprite', 'playerAccessorySprite', 'accessoryAdventureSprite'].includes(propertyName);
     const dataList = Array.isArray(accessoryData) ? accessoryData
@@ -80,6 +84,12 @@ Object.assign(Main.prototype, {
       return;
     }
 
+    const hiddenAtDaycare = propertyName === 'accessoryHomeSprite' &&
+      GAME_ATTRIBUTES.inDaycare === true && !scene.daycareRoomReady;
+    let characterVisible = characterSprite.visible && !hiddenAtDaycare;
+    for (let parent = characterSprite.parentContainer; parent; parent = parent.parentContainer) {
+      if (!parent.visible) characterVisible = false;
+    }
     const frameName = characterSprite.frame && characterSprite.frame.name ? characterSprite.frame.name : '';
     const spriteScaleX = Number(characterSprite.scaleX) || 1;
     const spriteScaleY = Number(characterSprite.scaleY) || 1;
@@ -124,7 +134,7 @@ Object.assign(Main.prototype, {
         .setFlipX(accessoryFlippedX)
         .setFlipY(!!pose.flip)
         .setDepth((depth == null ? (characterSprite.depth || 0) + 0.02 : depth) + index * 0.0001)
-        .setVisible(characterSprite.visible && !this.accessoryPickerOpen && !this.accessoryEditorOpen);
+        .setVisible(characterVisible && !this.accessoryPickerOpen && !this.accessoryEditorOpen);
       overlay.setData('meguAccessoryOverlay', true).setData('playerAccessoryOverlay', isPlayerAccessoryProperty);
       next[index] = overlay;
     });

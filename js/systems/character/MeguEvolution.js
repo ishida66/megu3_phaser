@@ -267,6 +267,9 @@ Object.assign(Main.prototype, {
     if (transition.newBase) transition.newBase.setVisible(true).setAlpha(1);
     if (transition.newEyes) transition.newEyes.setVisible(true).setAlpha(1);
     if (commit) {
+      carryMeguCompetitionProgress(GAME_ATTRIBUTES.petId, GAME_ATTRIBUTES.shiny === true,
+        transition.reason === 'shiny' ? GAME_ATTRIBUTES.petId : (transition.newPetId || transition.newKey),
+        transition.reason === 'shiny' && transition.newKey.startsWith('IDX'));
       GAME_ATTRIBUTES.charge = 0;
       if (transition.itemKey) {
         GAME_ATTRIBUTES[transition.itemKey] = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[transition.itemKey]) || 0) - 1);

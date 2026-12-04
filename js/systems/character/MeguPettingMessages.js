@@ -106,7 +106,7 @@ Object.assign(Main.prototype, {
       // Center each heart horizontally over MEGU, then float it upward.
       const x = this.pet.x;
       const y = this.pet.y - 100;
-      const heart = this.add.image(x, y, key).setOrigin(0.5).setScale(0.5).setDepth(8);
+      const heart = this.add.image(x, y, key).setOrigin(0.5).setScale(0.5).setDepth(this.daycareRoomActive ? 50008 : 8);
       const animatedEffects = [heart];
       const gain = Math.max(0, Math.trunc(Number(friendshipGain) || 0));
       if (gain > 0) {
@@ -117,12 +117,12 @@ Object.assign(Main.prototype, {
           fontFamily: 'Arial, sans-serif', fontSize: '30px',
           color: '#ffd6d6', stroke: '#ffffff', strokeThickness: 6,
           align: 'left'
-        }).setOrigin(0, 0.5).setDepth(9);
+        }).setOrigin(0, 0.5).setDepth(this.daycareRoomActive ? 50009 : 9);
         const gainLabel = this.add.text(gainX, y, `+${gain}`, {
           fontFamily: 'Arial, sans-serif', fontSize: '30px',
           color: '#ffd6d6', stroke: '#ff89a1', strokeThickness: 3,
           align: 'left'
-        }).setOrigin(0, 0.5).setDepth(10);
+        }).setOrigin(0, 0.5).setDepth(this.daycareRoomActive ? 50010 : 10);
         animatedEffects.push(gainOuterOutline, gainLabel);
       }
       // The reward label shares the heart's rise and fade so it stays alongside it.
@@ -133,11 +133,13 @@ Object.assign(Main.prototype, {
     },
     act(a) {
       if (a === 'pet') {
+        if (GAME_ATTRIBUTES.inDaycare === true && !this.daycareRoomActive) return;
+        const daycarePetting = this.daycareRoomActive === true;
         if (this.audioUnlocked && this.cache.audio.exists('pet-sfx')) this.sound.play('pet-sfx', { volume: this.sfxVolume });
         const criticalHit = Math.random() < 0.05;
         const friendshipRatio = criticalHit ? 0.05 : 0.01;
         const friendshipRequirement = Number(GAME_ATTRIBUTES.max_friendship) || this.getFriendshipRequirement(GAME_ATTRIBUTES.level);
-        const pettingReward = this.visitingHouse ? 0 : Math.max(1, Math.round(friendshipRequirement * friendshipRatio));
+        const pettingReward = (this.visitingHouse || daycarePetting) ? 0 : Math.max(1, Math.round(friendshipRequirement * friendshipRatio));
         const activeDef = this.characterDefs && this.characterDefs[getCharacterIndex(this.characterDefs)];
         const atlasKey = activeDef ? meguTextureKey(activeDef.id, GAME_ATTRIBUTES.shiny === true) : 'ID1';
         const atlas = this.textures.exists(atlasKey) ? this.textures.get(atlasKey) : null;
@@ -145,9 +147,9 @@ Object.assign(Main.prototype, {
           ? [`${atlasKey}_10-2x`, `${atlasKey}_10`]
           : [`${atlasKey}_11-2x`, `${atlasKey}_11`];
         this.petClickFrame = atlas ? (poseCandidates.find(frame => atlas.has(frame)) || null) : null;
-        this.pettingCount = (this.pettingCount || 0) + 1;
+        if (!daycarePetting) this.pettingCount = (this.pettingCount || 0) + 1;
         let stressBonus = 0;
-        if (!this.visitingHouse && GAME_ATTRIBUTES.stressAction === 'pet8') {
+        if (!daycarePetting && !this.visitingHouse && GAME_ATTRIBUTES.stressAction === 'pet8') {
           GAME_ATTRIBUTES.stressPetCount = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.stressPetCount) || 0)) + 1;
           if (GAME_ATTRIBUTES.stressPetCount >= 8) stressBonus = this.consumeStressAction('pet8');
         }
@@ -156,14 +158,15 @@ Object.assign(Main.prototype, {
         this.joyUntil = this.game.loop.time + 2000;
         if (stressBonus) this.beginStressCelebration(totalPettingReward);
         else this.popHeart(null, pettingReward);
-        if (!this.visitingHouse && !stressBonus && this.pettingCount % 4 === 0 && this.touchMessagePhrases && this.touchMessagePhrases.length) {
+        if (!daycarePetting && !this.visitingHouse && !stressBonus && this.pettingCount % 4 === 0 && this.touchMessagePhrases && this.touchMessagePhrases.length) {
           const phrase = this.touchMessagePhrases[Phaser.Math.Between(0, this.touchMessagePhrases.length - 1)];
           this.showMeguMessage(phrase, false, 3000);
         }
-        if (!this.visitingHouse) save();
+        if (!daycarePetting && !this.visitingHouse) save();
       }
     },
     playRandomMeguVoice(time) {
+      if (GAME_ATTRIBUTES.inDaycare === true && (!this.daycareRoomActive || this.daycareRoomClosing)) return;
       if (this.levelUpRewardState || !this.audioUnlocked || !this.meguVoiceSounds || !this.meguVoiceSounds.length) return;
       const index = Phaser.Math.Between(0, this.meguVoiceSounds.length - 1);
       const sound = this.meguVoiceSounds[index];
@@ -197,6 +200,61 @@ Object.assign(Main.prototype, {
       // Food reactions use the food_message.json phrase verbatim, without the pet-name prefix.
       this.showMeguMessage(phrases[index], overlay, 0, true);
     },
+    // Notification only: callers grant and persist inventory separately.
+    specialRewardCatalogEntry(key) {
+      const raw = this.cache.json.get('special-store-description') || {};
+      return ((raw.application || raw).special_store || []).find(row => String(row.item_name) === key);
+    },
+    specialRewardName(key) {
+      if (key === 'gold') return 'Gold';
+      return this.getLocalizedString(this.specialRewardCatalogEntry(key)?.strings).name || key;
+    },
+    queueItemRewards(rewards, options = {}) {
+      if (options.preview) {
+        this.previewItemRewards = (this.previewItemRewards || []).concat(rewards.map(reward => ({ ...reward, ...options })));
+      } else enqueueMeguItemRewards(rewards, options);
+    },
+    canShowItemRewards() {
+      return !!this._initialSplashLoadComplete && !this.levelUpRewardState &&
+          !this.medicineConfirmationObjects && !this.footerMenuOpen && !this.menuOpen && !this.foodOpen && !this.bOpen && !this.fOpen &&
+          !this.editMode && !this.bathMode && !this.chargingRoomActive && !this.chargingRoomClosing && !this.gymActive && !this.gymClosing &&
+          !this.studyRoomActive && !this.studyRoomClosing && !this.daycareRoomActive && !this.daycareRoomClosing && !this.visitingHouse && !this.friendHouseTransition &&
+          !this.isEvolutionAnimating && !this.evolutionTransition?.active && !this.dailyChargeAnimationRun && !this.stressCelebrationActive &&
+          !this.foodSequenceActive && !this.messageBoardUi && !this.jukeboxMenuOpen && !this.accessoryPickerOpen && !this.accessoryEditorOpen;
+    },
+    flushItemRewards() {
+      if (!this.canShowItemRewards()) return;
+      const pending = GAME_ATTRIBUTES.pendingItemRewards;
+      const persisted = Array.isArray(pending) && pending.length > 0;
+      const entry = persisted ? pending[0] : this.previewItemRewards?.shift();
+      if (!entry) return;
+      const pet = String(GAME_ATTRIBUTES.petName || 'MEGU');
+      const rewards = [entry].map(r => {
+        if (r.renderedReward) return { ...r.renderedReward, pendingEntry: entry };
+        const quantity = Math.max(1, Math.trunc(Number(r.quantity) || 1));
+        let name = r.name, item = r.item, icon = r.icon, iconPath = r.iconPath, type = r.type;
+        if (type === 'furniture') {
+          const id = String(r.id ?? item?.id);
+          item ||= this.furnitureDefsById?.get(id) || this.makeFurnitureDefinition(`KG${id}`, id);
+          name ||= this.furnitureRecordsById?.get(id)?.name || item.name || `Furniture ${id}`;
+        } else if (type === 'food') {
+          item ||= this.foodDefs?.find(v => String(v.id) === String(r.id));
+          name ||= item?.name || `Food ${r.id}`;
+        } else if (type === 'gold' || r.key === 'gold') { type = 'gold'; name ||= 'Gold'; }
+        else if (r.key) {
+          const row = this.specialRewardCatalogEntry(r.key);
+          type = 'icon';
+          name = this.specialRewardName(r.key);
+          if (row) { icon = `special-store-icon-${row.id}`; iconPath = `assets/special_store/ID${row.id}@2x.png`; }
+          else if (r.key === 'elixir') icon = 'elixir-confirm-icon';
+        }
+        const article = /^[aeiou]/i.test(name || '') ? 'an' : 'a';
+        const amount = quantity > 1 || type === 'gold' ? `${quantity.toLocaleString()} × ${name}` : `${article} ${name}`;
+        return { type, item, icon, iconPath, pendingEntry: persisted ? entry : null, confirmOk: true, appearSfx: 'house-changed-sfx',
+          message: r.message || `${r.prefix ? r.prefix + '\n' : ''}${pet} ${r.verb || 'received'} ${amount}!` };
+      });
+      this.showLevelUpRewardSequence(rewards);
+    },
     showLevelUpRewardSequence(rewards) {
       const queue = (Array.isArray(rewards) ? rewards : []).filter(reward => reward && reward.message);
       if (!queue.length) return;
@@ -205,7 +263,8 @@ Object.assign(Main.prototype, {
       if (this.pettingActive) this.endPetting();
       if (this.audioUnlocked) this.nextMeguVoiceAt = this.time.now + Phaser.Math.Between(5000, 10000);
       if (this.levelUpRewardState && this.levelUpRewardState.container && this.levelUpRewardState.container.active) {
-        this.levelUpRewardState.container.destroy(true);
+        this.levelUpRewardState.queue.push(...queue);
+        return;
       }
       this.levelUpRewardState = { queue, index: 0, container: null, temporaryTextureKey: null, atlasKey: null };
       this.showLevelUpRewardAtIndex(0);
@@ -233,7 +292,7 @@ Object.assign(Main.prototype, {
       const imageArea = local('reward_image', { x: W / 2 - 60, y: 170, width: 120, height: 120 });
       const messageArea = local('message', { x: W / 2 - 135, y: 333, width: 270, height: 66 });
       const closeArea = local('close', { x: W / 2 - 24, y: 427, width: 48, height: 48 });
-      const container = this.add.container(popupCenterX, popupCenterY).setDepth(1200);
+      const container = this.add.container(popupCenterX, popupCenterY).setDepth(100000);
       state.container = container;
   
       // An invisible modal surface consumes taps outside the close button. The
@@ -284,7 +343,16 @@ Object.assign(Main.prototype, {
         container.add(image);
       };
   
-      if (reward.type === 'gold') {
+      if (reward.type === 'icon' && reward.icon) {
+        if (this.textures.exists(reward.icon)) addRewardImage(reward.icon);
+        else if (reward.iconPath) {
+          this.load.once(`filecomplete-image-${reward.icon}`, () => {
+            if (container.active && this.textures.exists(reward.icon)) addRewardImage(reward.icon);
+          });
+          this.load.image(reward.icon, reward.iconPath);
+          if (!this.load.isLoading()) this.load.start();
+        }
+      } else if (reward.type === 'gold') {
         if (this.textures.exists('level-reward-gold')) addRewardImage('level-reward-gold');
       } else if (reward.type === 'food' && reward.item) {
         const item = reward.item;
@@ -354,9 +422,10 @@ Object.assign(Main.prototype, {
       });
       container.add(message);
   
-      if (this.textures.exists('level-reward-close')) {
-        const close = this.add.image(closeArea.cx, closeArea.cy, 'level-reward-close').setOrigin(0.5).setDepth(4);
-        const source = this.textures.get('level-reward-close').getSourceImage();
+      const closeKey = reward.confirmOk ? 'elixir-confirm-ok' : 'level-reward-close';
+      if (this.textures.exists(closeKey)) {
+        const close = this.add.image(closeArea.cx, closeArea.cy, closeKey).setOrigin(0.5).setDepth(4);
+        const source = this.textures.get(closeKey).getSourceImage();
         const sw = Math.max(1, source && source.width || close.width || 1);
         const sh = Math.max(1, source && source.height || close.height || 1);
         const scale = Math.min(closeArea.width / sw, closeArea.height / sh);
@@ -369,6 +438,13 @@ Object.assign(Main.prototype, {
         closeHitbox.on('pointerdown', pointer => {
           if (pointer && pointer.event && pointer.event.stopPropagation) pointer.event.stopPropagation();
           if (!this.levelUpRewardState || this.levelUpRewardState.container !== container) return;
+          if (reward.pendingEntry && GAME_ATTRIBUTES.pendingItemRewards?.[0] === reward.pendingEntry) {
+            GAME_ATTRIBUTES.pendingItemRewards.shift();
+            persistGameAttributes();
+          }
+          if (reward.type === 'gold' && this.cache.audio.exists('gold-sfx')) {
+            try { this.sound.play('gold-sfx', { volume: Number(this.sfxVolume ?? 0.7) }); } catch (e) { console.warn('[Reward] Gold sound failed', e); }
+          }
           const nextIndex = state.index + 1;
           if (container.active) container.destroy(true);
           if (state.temporaryTextureKey && this.textures.exists(state.temporaryTextureKey)) this.removeTextureIfUnused(state.temporaryTextureKey);
@@ -385,6 +461,9 @@ Object.assign(Main.prototype, {
           else this.levelUpRewardState = null;
         });
         container.add([close, closeHitbox]);
+      }
+      if (reward.appearSfx && this.cache.audio.exists(reward.appearSfx)) {
+        try { this.sound.play(reward.appearSfx, { volume: Number(this.sfxVolume ?? 0.7) }); } catch (e) { console.warn('[Reward] Sound playback failed', e); }
       }
     },
     showMeguMessage(phrase, overlay = false, minimumDisplayMs = 0, suppressPetName = false, allowVisitingHouse = false) {
@@ -429,8 +508,18 @@ Object.assign(Main.prototype, {
         message = `${characterName} ${message}`;
       }
   
+      const card = this.createMeguMessageCard(message, overlay);
+      this.meguMessageContainer = card;
+      this.meguMessageMinUntil = minimumDisplayMs > 0 ? this.time.now + Math.max(3000, minimumDisplayMs) : 0;
+      this.meguMessageTimer = this.time.delayedCall(5000, () => {
+        if (card.active) card.destroy(true);
+        if (this.meguMessageContainer === card) this.meguMessageContainer = null;
+        this.meguMessageTimer = null;
+      });
+    },
+    createMeguMessageCard(message, overlay = false) {
       // Refusal messages can be displayed above an open menu without closing it.
-      const card = this.add.container(W / 2, 200).setDepth(overlay ? 100 : 14);
+      const card = this.add.container(W / 2, 200).setDepth(this.daycareRoomActive ? 50014 : (overlay ? 100 : 14));
       let background;
       // The speech-bar artwork spans the full 640px play canvas, centered at x=320.
       const cardWidth = W;
@@ -456,13 +545,7 @@ Object.assign(Main.prototype, {
       }).setOrigin(0.5, 0.5);
       this.fitTextToBounds(text, message, { width: W - 32, height: 62, baseSize: 20, jaBaseSize: 20, jaMinSize: 8, jaMaxLines: 3, enBaseSize: 20, enMaxLines: 3 });
       card.add(text);
-      this.meguMessageContainer = card;
-      this.meguMessageMinUntil = minimumDisplayMs > 0 ? this.time.now + Math.max(3000, minimumDisplayMs) : 0;
-      this.meguMessageTimer = this.time.delayedCall(5000, () => {
-        if (card.active) card.destroy(true);
-        if (this.meguMessageContainer === card) this.meguMessageContainer = null;
-        this.meguMessageTimer = null;
-      });
+      return card;
     },
     tick() {
       // Visiting another player's house is read-only; suppress the periodic save heartbeat.

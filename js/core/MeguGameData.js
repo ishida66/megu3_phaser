@@ -30,14 +30,16 @@ const calendarDaysBetween = (startDay, endDay = localCalendarDay()) => {
 };
 let GAME_ATTRIBUTES_IS_NEW_PLAYER = false;
 const DEFAULT_GAME_ATTRIBUTES = {
+  pendingItemRewards: [],
+  loginBonus: { campaignId: "", claimed: 0, lastClaimDay: "" },
   birthday: localCalendarDay(), lastAccessed: '', health: 1000, max_health: 1000,
   level: 1, current_exp: 100, exp_for_lvlup: 1000, pending_outgoing_gift_food_friendship: 0,
   reliability: 'A lovely MEGU', myboom: '', myboomNextChangeAt: 0, electricity: 99, weight: 5.50,
   charge: 0, lastDailyChargeDay: '', allowEvolution: true, petId: 'ID1', shiny: false, bg: 0, furn: [], userName: '', petName: '', personalMessage: '', hideFromDiscovery: false,
   hobby: 'making a new MEGU game.', stress: '', stressAction: '', stressNextAt: 0, stressPetCount: 0, gold: 1000, food_store: [], furniture_store: [], furniture_shop_stock: {}, unlocked_backgrounds: [], accessories: [], accessory: { id: '', poses: {} },
-  elixir: 50, voltamin: 50, voltaminLite: 50, betaVoltamin: 50, superVoltamin: 50, devoMedicine: 50, superDevoMedicine: 50, rainbowZ: 50, regularFlightTicket: 50, goldenFlightTicket: 50,
+  elixir: 0, voltamin: 0, voltaminLite: 0, betaVoltamin: 0, superVoltamin: 0, devoMedicine: 0, superDevoMedicine: 0, rainbowZ: 0, regularFlightTicket: 0, goldenFlightTicket: 0,
   pastPetIds: [], sumoCareer: { rankIndex: 0, rankPoints: 0, archetype: '', promotion: null, wins: 0, losses: 0, ozekiDefeats: 0 },
-  sumoCharacterStats: {}, sumoTrainingLastFreeDay: '', race_skill: 'explosive_start', lastBossRaceDay: '',
+  sumoCharacterStats: {}, sumoTrainingLastFreeDay: '', sumoTrainingFreeCount: 0, race_skill: 'explosive_start', lastBossRaceDay: '',
   satiety: 500, max_satiety: 1000, hygiene: 100, hygieneLastUpdatedAt: '', clean: 100, cleanLastUpdatedAt: '', friendship: 999999, max_friendship: 999999,
   satisfaction: 'planting tomatoes.', honor: 0, honorUnlockedIndex: 0, honorSelectedIndex: 0, honorCompetitionBonus: 0, sumoHonorHighestRankIndex: 0, sumoHonorTopClassAwarded: false, sumoHonorDaiYokozunaAwarded: false, jockeyHonorClasses: [], jockeyHonorTopClassAwarded: false, jockeyHonorBossAwarded: false, ballTossMaxRecord: 0, jumpRopeMaxRecord: 0, hobbyNextChangeAt: 0
 };
@@ -107,6 +109,9 @@ function loadGameAttributes() {
       }
     }
     attributes.sumoTrainingLastFreeDay = /^\d{4}-\d{2}-\d{2}$/.test(String(attributes.sumoTrainingLastFreeDay || '')) ? String(attributes.sumoTrainingLastFreeDay) : '';
+    // Legacy saves recorded only whether one free training was used.
+    attributes.sumoTrainingFreeCount = attributes.sumoTrainingLastFreeDay
+      ? Math.max(0, Math.min(5, Math.trunc(Number(saved.sumoTrainingFreeCount ?? 1) || 0))) : 0;
     attributes.lastBossRaceDay = /^\d{4}-\d{2}-\d{2}$/.test(String(attributes.lastBossRaceDay || '')) ? String(attributes.lastBossRaceDay) : '';
     attributes.race_skill = ['explosive_start','technical_run','second_wind','heavy_push','feather_dash','final_sprint'].includes(attributes.race_skill) ? attributes.race_skill : 'explosive_start';
     attributes.max_health = 1000;
@@ -156,11 +161,11 @@ function loadGameAttributes() {
     attributes.exp_for_lvlup = Number.isFinite(Number(attributes.exp_for_lvlup)) && Number(attributes.exp_for_lvlup) > 0 ? Number(attributes.exp_for_lvlup) : 1000;
     attributes.friendship = Number.isFinite(Number(attributes.friendship)) ? Number(attributes.friendship) : 999999;
     attributes.gold = Number.isFinite(Number(attributes.gold)) ? Math.max(0, Math.trunc(Number(attributes.gold))) : 500000;
-    // Special medicines are persistent integer inventory parameters. New accounts start with 50 each.
+    // Consumables are persistent integer inventory parameters. New accounts start with zero each.
     // Yarukimin A is deprecated; discard any legacy inventory value during migration.
     delete attributes.yarukiminA;
     for (const itemKey of ['elixir', 'voltamin', 'voltaminLite', 'betaVoltamin', 'superVoltamin', 'devoMedicine', 'superDevoMedicine', 'rainbowZ', 'regularFlightTicket', 'goldenFlightTicket']) {
-      attributes[itemKey] = Number.isFinite(Number(attributes[itemKey])) ? Math.max(0, Math.trunc(Number(attributes[itemKey]))) : 50;
+      attributes[itemKey] = Number.isFinite(Number(attributes[itemKey])) ? Math.max(0, Math.trunc(Number(attributes[itemKey]))) : 0;
     }
     attributes.max_friendship = Number.isFinite(Number(attributes.max_friendship)) ? Number(attributes.max_friendship) : 999999;
     // Honor is now a calculated numeric character parameter; migrate the old text placeholder.
@@ -177,6 +182,11 @@ const getCharacterIndex = defs => {
 };
 const meguTextureKey = (id, shiny = false) => `${shiny ? 'IDX' : 'ID'}${String(id || '1').replace(/^IDX?/i, '').replace(/^0+/, '') || '1'}`;
 const meguAssetPaths = (id, shiny = false) => { const key = meguTextureKey(id, shiny); return { key, image: `assets/megu/${key}.png`, json: `assets/megu/${key}.json` }; };
+function enqueueMeguItemRewards(rewards, options = {}) {
+  const pending = Array.isArray(GAME_ATTRIBUTES.pendingItemRewards) ? GAME_ATTRIBUTES.pendingItemRewards : [];
+  GAME_ATTRIBUTES.pendingItemRewards = pending.concat((rewards || []).map(reward => ({ ...reward, ...options })));
+  persistGameAttributes();
+}
 function persistGameAttributes() {
   try { localStorage.setItem(GAME_ATTRIBUTES_KEY, JSON.stringify(GAME_ATTRIBUTES)); } catch (e) {}
   scheduleMeguCloudSave();
@@ -188,16 +198,16 @@ function awardOneOfEveryConsumableItem(scene = null) {
   for (const key of MEGU_CONSUMABLE_ITEM_KEYS) {
     GAME_ATTRIBUTES[key] = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[key]) || 0)) + 1;
   }
-  save();
   if (scene && typeof scene.updateMedicineHud === 'function') scene.updateMedicineHud();
+  enqueueMeguItemRewards(MEGU_CONSUMABLE_ITEM_KEYS.map(key => ({key, quantity:1})));
   return MEGU_CONSUMABLE_ITEM_KEYS.length;
 }
 function awardConsumableItem(key, amount = 1, scene = null) {
   const count = Math.max(0, Math.trunc(Number(amount) || 0));
   if (!count) return 0;
   GAME_ATTRIBUTES[key] = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[key]) || 0)) + count;
-  save();
   if (scene && typeof scene.updateMedicineHud === 'function') scene.updateMedicineHud();
+  enqueueMeguItemRewards([{key, quantity:count}]);
   return count;
 }
 

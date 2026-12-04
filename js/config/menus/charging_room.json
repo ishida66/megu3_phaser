@@ -1,12 +1,6 @@
 {
   "description": "Coordinates in game canvas pixels; x/y are top-left for hotspots and center for Gym buttons.",
   "buttons": {
-    "rename": {
-      "x": 19,
-      "y": 542,
-      "width": 85,
-      "height": 85
-    },
     "random_evolution": {
       "x": 340,
       "y": 42,

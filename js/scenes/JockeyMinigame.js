@@ -34,12 +34,18 @@ class JockeyMinigame extends Phaser.Scene {
     this.playerRaceSkill = 'explosive_start';
     this.skillSelectionText = null;
     this.bossRaceMode = data.bossRace === true;
+    this.tracks = [{name:'Short', scale:.5, fatigue:.08}, {name:'Medium', scale:.75, fatigue:.16}, {name:'Long', scale:1, fatigue:.26}];
+    this.track = this.bossRaceMode ? this.tracks[2] : null;
     this.stressGameCompleted = false;
   }
   preload() {
+    this.load.image('jockey-selection', 'assets/minigame/jockey_selection@2x.png');
+    for (const name of ["Cherry", "Strawberry", "Kiwi", "Orange", "Apple", "Pear", "Grape", "Melon", "Pineapple", "Watermelon"]) {
+      const key = 'jockey-class-' + name.toLowerCase();
+      if (!this.textures.exists(key)) this.load.image(key, `assets/minigame/jockey_${name.toLowerCase()}.png`);
+    }
     this.load.json('megu-menu-jockey', 'js/config/menus/jockey.json');
-    if (!this.textures.exists('jockey-race-bg-far')) this.load.image('jockey-race-bg-far', 'assets/minigame/RACE_01.png');
-    if (!this.textures.exists('jockey-race-bg-near')) this.load.image('jockey-race-bg-near', 'assets/minigame/RACE_02.png');
+    if (!this.textures.exists('jockey-racecourse')) this.load.image('jockey-racecourse', 'assets/minigame/racecourse@2x.png');
     if (!this.textures.exists('jockey-ready')) this.load.image('jockey-ready', 'assets/minigame/ready@2x.png');
     if (!this.textures.exists('jockey-go')) this.load.image('jockey-go', 'assets/minigame/go@2x.png');
     if (!this.textures.exists('jockey-close')) this.load.image('jockey-close', 'assets/menus/buttons/btn_close@2x.png');
@@ -126,7 +132,7 @@ class JockeyMinigame extends Phaser.Scene {
     const statTotal = ['power', 'agility', 'technique', 'endurance']
       .reduce((sum, key) => sum + (Number(this.playerRaceStats[key]) || 5), 0);
     this.raceClasses = [
-      'Cherry', 'Ichigo', 'Kiwi', 'Orange', 'Apple',
+      'Cherry', 'Strawberry', 'Kiwi', 'Orange', 'Apple',
       'Pear', 'Grape', 'Melon', 'Pineapple', 'Watermelon'
     ].map((name, index, names) => ({
       index,
@@ -170,11 +176,11 @@ class JockeyMinigame extends Phaser.Scene {
     });
 
     // Weight has a meaningful, continuous effect on race running speed.
-    // Lightest (3 kg): +15%; midpoint (11.5 kg): neutral; heaviest (20 kg): -15%.
+    // Lightest (3 kg): +5%; midpoint (11.5 kg): neutral; heaviest (20 kg): -5%.
     // This changes race performance only; it never changes the gold payout.
     const raceWeight = Phaser.Math.Clamp(Number(GAME_ATTRIBUTES.weight) || 3, 3, 20);
     const weightProgress = (raceWeight - 3) / (20 - 3);
-    this.playerWeightSpeedMultiplier = 1.15 - 0.30 * weightProgress;
+    this.playerWeightSpeedMultiplier = 1.05 - 0.10 * weightProgress;
 
     this.mainInputWasEnabled = this.mainScene && this.mainScene.input ? this.mainScene.input.enabled : true;
     if (this.mainScene && this.mainScene.input) this.mainScene.input.enabled = false;
@@ -195,17 +201,13 @@ class JockeyMinigame extends Phaser.Scene {
       object.setInteractive(new Phaser.Geom.Rectangle(left-originLeft, top-originTop, width, height), Phaser.Geom.Rectangle.Contains, true);
       return object;
     };
-    // Two independent camera-scroll layers create a subtle sense of depth:
-    // RACE_01 (far layer) moves at 85% of the camera, while RACE_02
-    // (near layer) stays at the full 100% race speed.
-    add(this.add.image(0, 0, 'jockey-race-bg-far')
-      .setOrigin(0, 0).setDisplaySize(1920, 640).setScrollFactor(0.85, 1).setDepth(0));
-    add(this.add.image(0, 0, 'jockey-race-bg-near')
-      .setOrigin(0, 0).setDisplaySize(1920, 640).setScrollFactor(1, 1).setDepth(1));
+    // Single world-space racecourse background, moving with the main camera.
+    add(this.add.image(0, 0, 'jockey-racecourse')
+      .setOrigin(0, 0).setDisplaySize(1920, 640).setScrollFactor(1, 1).setDepth(0));
 
     // Fixed camera-space controls and countdown/results.
-    const quitBox = jockeyBox('quit',590,590,92,76);
-    this.quitButton = add(this.add.image(quitBox.x+quitBox.width/2, quitBox.y+quitBox.height/2, 'jockey-close').setDisplaySize(quitBox.width,quitBox.height).setScrollFactor(0).setDepth(100));
+    const quitBox = jockeyBox('quit',590,42,92,76);
+    this.quitButton = add(this.add.image(quitBox.x+quitBox.width/2, quitBox.y+quitBox.height/2, 'jockey-close').setDisplaySize(quitBox.width,quitBox.height).setScrollFactor(0).setDepth(120));
     this.quitButton.setInteractive({ useHandCursor: true });
     this.quitButton.on('pointerdown', () => this.quit());
     this.countText = add(this.add.text(320, 300, '3', { fontFamily: 'sans-serif', fontSize: '88px', color: '#ffffff', stroke: '#202020', strokeThickness: 9, fontStyle: 'bold' }).setOrigin(.5).setScrollFactor(0).setDepth(90));
@@ -348,6 +350,7 @@ class JockeyMinigame extends Phaser.Scene {
         }
       }
     });
+    this.predictions = [0, null, null];
     this.refreshRaceClassSelection();
     this.refreshPredictionLabels();
   }
@@ -357,16 +360,21 @@ class JockeyMinigame extends Phaser.Scene {
     if (this.availableRaceClassIndices.includes(nextClassIndex)) this.selectRaceClass(nextClassIndex);
   }
   refreshRaceClassSelection() {
-    if (!this.raceClassSelectionText || !this.raceClassInfoText) return;
+    if (!this.raceClassInfoText) return;
     const selected = this.raceClasses[this.selectedRaceClassIndex];
     const playerClass = this.raceClasses[this.playerRaceClassIndex];
-    this.raceClassSelectionText.setText(this.bossRaceMode ? 'WATERMELON CLASS' : selected.name.toUpperCase());
-    this.raceClassInfoText.setText(this.bossRaceMode ? 'SHINY BOSS: 120 IN ALL STATS' : `Average ${selected.averageTotal} points  •  YOUR CLASS: ${playerClass.name.toUpperCase()}`);
-    if (this.bossRaceMode) { this.raceClassPrevText?.setVisible(false); this.raceClassNextText?.setVisible(false); }
-    const choiceColor = this.selectedRaceClassIndex > this.playerRaceClassIndex ? '#8b641c' : this.selectedRaceClassIndex < this.playerRaceClassIndex ? '#245b2a' : '#34495e';
-    this.raceClassSelectionText.setStyle({ backgroundColor: choiceColor });
-    this.raceClassPrevText?.setVisible(this.availableRaceClassIndices.includes(this.selectedRaceClassIndex - 1));
-    this.raceClassNextText?.setVisible(this.availableRaceClassIndices.includes(this.selectedRaceClassIndex + 1));
+    const key = 'jockey-class-' + selected.name.toLowerCase();
+    const exists = this.textures.exists(key);
+    this.raceClassIcon.setVisible(exists);
+    if (exists) {
+      this.raceClassIcon.setTexture(key).setScale(1);
+      this.raceClassIcon.setScale(Math.min(100 / this.raceClassIcon.width, 100 / this.raceClassIcon.height));
+    }
+    this.raceClassSelectionText.setText(selected.name).setVisible(!exists);
+    this.raceClassInfoText.setText(`${playerClass.name} (${this.playerRaceTotal} pts)`);
+    for (const [zone, direction] of [[this.raceClassPrevText,-1],[this.raceClassNextText,1]]) {
+      zone.input.enabled = !this.bossRaceMode && this.availableRaceClassIndices.includes(this.selectedRaceClassIndex + direction);
+    }
   }
   rollRaceTargetSpeed(j, raceProgress = 0) {
     const stats = j && j.raceStats ? j.raceStats : { power: 5, agility: 5, technique: 5, endurance: 5 };
@@ -397,60 +405,102 @@ class JockeyMinigame extends Phaser.Scene {
     j.label.setPosition(j.sprite.x + j.sprite.displayWidth / 2, headY);
   }
   createPredictionUI() {
-    this.predictions = [0, 1, 2];
+    this.predictions = [0, null, null];
     this.predictionObjects = [];
     const addUI = obj => { this.predictionObjects.push(obj); return obj; };
-    const cfg = (id,x,y,w,h) => this.jockeyBox(id,x,y,w,h);
-    const center = b => [b.x+b.width/2,b.y+b.height/2];
-    const hit = (obj,b) => this.jockeyHitbox(obj,b);
-    const prev = cfg('class_previous',170,185,42,40);
-    const next = cfg('class_next',470,185,42,40);
-    const skill = cfg('skill_selection',320,482,220,39);
-    const startBox = cfg('start_race',320,548,180,44);
-    addUI(this.add.rectangle(320, 320, 520, 500, 0x101820, .96).setScrollFactor(0).setDepth(110));
-    addUI(this.add.rectangle(320, 320, 512, 492, 0x000000, 0).setStrokeStyle(3, 0xffffff, .9).setScrollFactor(0).setDepth(111));
-    addUI(this.add.text(320, 100, this.bossRaceMode ? 'DAILY BOSS RACE' : 'CHOOSE YOUR RACE CLASS', { fontFamily: 'sans-serif', fontSize: '23px', color: '#ffffff', stroke: '#202020', strokeThickness: 5, fontStyle: 'bold' }).setOrigin(.5).setScrollFactor(0).setDepth(112));
-    addUI(this.add.text(320, 130, this.bossRaceMode ? 'Defeat the shiny boss and two Watermelon rivals' : 'Race against the class above, yours, or below', { fontFamily: 'sans-serif', fontSize: '13px', color: '#e5e5e5' }).setOrigin(.5).setScrollFactor(0).setDepth(112));
-    this.raceClassPrevText = addUI(this.add.text(...center(prev), '◀', { fontFamily: 'sans-serif', fontSize: '24px', color: '#ffffff', fontStyle: 'bold', backgroundColor: '#34495e', padding: { left: 9, right: 9, top: 3, bottom: 3 } }).setOrigin(.5).setScrollFactor(0).setDepth(112).setInteractive({ useHandCursor: true }));
-    hit(this.raceClassPrevText,prev);
-    this.raceClassPrevText.on('pointerdown', () => this.cycleRaceClass(-1));
-    this.raceClassSelectionText = addUI(this.add.text(320, 185, '', { fontFamily: 'sans-serif', fontSize: '21px', color: '#ffffff', fontStyle: 'bold', backgroundColor: '#34495e', padding: { left: 18, right: 18, top: 7, bottom: 7 } }).setOrigin(.5).setScrollFactor(0).setDepth(112));
-    this.raceClassNextText = addUI(this.add.text(...center(next), '▶', { fontFamily: 'sans-serif', fontSize: '24px', color: '#ffffff', fontStyle: 'bold', backgroundColor: '#34495e', padding: { left: 9, right: 9, top: 3, bottom: 3 } }).setOrigin(.5).setScrollFactor(0).setDepth(112).setInteractive({ useHandCursor: true }));
-    hit(this.raceClassNextText,next);
-    this.raceClassNextText.on('pointerdown', () => this.cycleRaceClass(1));
-    this.raceClassInfoText = addUI(this.add.text(320, 225, '', { fontFamily: 'sans-serif', fontSize: '12px', color: '#ffe66d' }).setOrigin(.5).setScrollFactor(0).setDepth(112));
-    addUI(this.add.text(320, 280, 'PICK THE TOP 3 FINISHERS', { fontFamily: 'sans-serif', fontSize: '19px', color: '#ffffff', stroke: '#202020', strokeThickness: 5, fontStyle: 'bold' }).setOrigin(.5).setScrollFactor(0).setDepth(112));
-    addUI(this.add.text(320, 302, 'Tap a name to change your prediction', { fontFamily: 'sans-serif', fontSize: '12px', color: '#e5e5e5' }).setOrigin(.5).setScrollFactor(0).setDepth(112));
-    this.predictionRows = [];
-    const labels = ['1ST PLACE', '2ND PLACE', '3RD PLACE'];
-    labels.forEach((label, slot) => {
-      const row = cfg('prediction_'+(slot+1),300,332+slot*39,220,36);
-      const y = row.y+row.height/2;
-      addUI(this.add.text(105, y, label, { fontFamily: 'sans-serif', fontSize: '14px', color: '#ffe66d', fontStyle: 'bold' }).setOrigin(0, .5).setScrollFactor(0).setDepth(112));
-      const choice = addUI(this.add.text(...center(row), '', { fontFamily: 'sans-serif', fontSize: '17px', color: '#ffffff', fontStyle: 'bold', backgroundColor: '#34495e', padding: { left: 12, right: 12, top: 5, bottom: 5 } }).setOrigin(.5).setScrollFactor(0).setDepth(112).setInteractive({ useHandCursor: true }));
-      hit(choice,row);
-      choice.on('pointerdown', () => this.cyclePrediction(slot));
-      this.predictionRows.push(choice);
+    const zone = (id,x,y,w,h,callback) => {
+      const b = this.jockeyBox(id,x,y,w,h);
+      const z = addUI(this.add.zone(b.x+b.width/2,b.y+b.height/2,b.width,b.height).setScrollFactor(0).setDepth(115));
+      z.setInteractive({useHandCursor:true}).on('pointerdown',callback);
+      return z;
+    };
+    addUI(this.add.image(0,0,'jockey-selection').setOrigin(0).setDisplaySize(640,640).setScrollFactor(0).setDepth(110));
+    // Hide and disable Exit while the race selection is open.
+    this.quitButton.setVisible(false).disableInteractive();
+    const label = (x,y,size,color,extra={}) => addUI(this.add.text(x,y,'',{fontFamily:'Arial',fontSize:size,color,align:'center',...extra}).setOrigin(.5).setScrollFactor(0).setDepth(114));
+    this.raceClassIcon = addUI(this.add.image(320,151,'__MISSING').setOrigin(.5,1).setScrollFactor(0).setDepth(113));
+    this.raceClassSelectionText = label(320,101,'16px','#00551c');
+    this.raceClassInfoText = label(326,169,'26px','#333333',{fontStyle:'bold'}).setOrigin(0,.5);
+    this.raceClassPrevText = zone('class_previous',226,105,64,52,()=>this.cycleRaceClass(-1));
+    this.raceClassNextText = zone('class_next',414,105,64,52,()=>this.cycleRaceClass(1));
+    this.trackButtons = [];
+    this.tracks.forEach((track,index)=>{
+      const x=[188,321,454][index];
+      // Bake the selected color into the artwork: Canvas rendering ignores image tint.
+      const key = 'jockey-selection-track-green-' + index;
+      if (!this.textures.exists(key)) {
+        const texture = this.textures.createCanvas(key,114,40);
+        const ctx = texture.getContext();
+        const source = this.textures.get('jockey-selection').getSourceImage();
+        const sx = source.width / 640, sy = source.height / 640;
+        ctx.drawImage(source,(x-57)*sx,188*sy,114*sx,40*sy,0,0,114,40);
+        const pixels = ctx.getImageData(0,0,114,40);
+        for (let i=0;i<pixels.data.length;i+=4) {
+          const light = (.299*pixels.data[i]+.587*pixels.data[i+1]+.114*pixels.data[i+2])/255;
+          pixels.data[i] = Math.round(35*light);
+          pixels.data[i+1] = Math.round(240*light);
+          pixels.data[i+2] = Math.round(65*light);
+        }
+        ctx.putImageData(pixels,0,0);
+        texture.refresh();
+      }
+      const button=addUI(this.add.image(x,208,key).setScrollFactor(0).setDepth(114).setVisible(false));
+      const z=zone('track_'+track.name.toLowerCase(),x,208,114,40,()=>{
+        if (!this.raceStarted && !this.ended && (!this.bossRaceMode || index===2)) {this.track=track;this.refreshTrackSelection();}
+      });
+      if(this.bossRaceMode && index!==2) z.input.enabled=false;
+      this.trackButtons.push({track,button});
     });
-    addUI(this.add.text(320, 455, 'CHOOSE ONE RACE SKILL', { fontFamily: 'sans-serif', fontSize: '17px', color: '#9de7ff', fontStyle: 'bold' }).setOrigin(.5).setScrollFactor(0).setDepth(112));
-    this.skillSelectionText = addUI(this.add.text(...center(skill), '', { fontFamily: 'sans-serif', fontSize: '17px', color: '#ffffff', fontStyle: 'bold', backgroundColor: '#245b2a', padding: { left: 16, right: 16, top: 6, bottom: 6 } }).setOrigin(.5).setScrollFactor(0).setDepth(112).setInteractive({ useHandCursor: true }));
-    hit(this.skillSelectionText,skill);
-    this.skillSelectionText.on('pointerdown', () => this.cycleRaceSkill());
-    this.skillDescriptionText = addUI(this.add.text(320, 510, '', { fontFamily: 'sans-serif', fontSize: '11px', color: '#c7d2da' }).setOrigin(.5).setScrollFactor(0).setDepth(112));
-    const start = addUI(this.add.text(...center(startBox), 'START RACE', { fontFamily: 'sans-serif', fontSize: '19px', color: '#ffffff', fontStyle: 'bold', backgroundColor: '#237a42', padding: { left: 26, right: 26, top: 7, bottom: 7 } }).setOrigin(.5).setScrollFactor(0).setDepth(112).setInteractive({ useHandCursor: true }));
-    hit(start,startBox);
-    start.on('pointerdown', () => this.confirmPredictions());
+    this.refreshTrackSelection();
+    this.predictionRows = this.roster.map((entry,index)=>{
+      const x=[92,245,397,550][index];
+      const panel=addUI(this.add.rectangle(x,309,130,148,0x000000,0).setScrollFactor(0).setDepth(112));
+      const sprite=addUI(this.add.image(x,383,entry.textureKey,this.jockeys[index].renderer.frames.walking_1).setOrigin(.5,1).setDisplaySize(130,130).setScrollFactor(0).setDepth(113));
+      const style={stroke:'#25472b',strokeThickness:3,wordWrap:{width:120}};
+      const name=label(x,383,'13px','#d9ffad',style).setOrigin(.5,1);
+      const favorite=label(x,387,'12px','#ffe66d',style).setOrigin(.5,0);
+      const rank=label(x,248,'16px','#ffe66d',style);
+      if(index!==0) zone('racer_'+index,x,309,130,148,()=>this.togglePrediction(index));
+      return {panel,sprite,name,favorite,rank};
+    });
+    this.skillSelectionText=label(318,463,'16px','#00551c',{fontStyle:'bold',wordWrap:{width:148}});
+    zone('skill_previous',218,463,48,40,()=>this.cycleRaceSkill(-1));
+    zone('skill_next',423,463,48,40,()=>this.cycleRaceSkill(1));
+    this.skillDescriptionText=label(320,521,'16px','#333333',{wordWrap:{width:560}});
+    this.predictionStartButton=zone('start_race',320,580,140,60,()=>this.confirmPredictions());
+    // Grayscale only the GO artwork, preserving the original background.
+    const disabledKey = 'jockey-selection-go-disabled';
+    if (!this.textures.exists(disabledKey)) {
+      const texture = this.textures.createCanvas(disabledKey, 140, 60);
+      const ctx = texture.getContext();
+      ctx.drawImage(this.textures.get('jockey-selection').getSourceImage(),250,550,140,60,0,0,140,60);
+      const pixels = ctx.getImageData(0,0,140,60);
+      for (let i=0;i<pixels.data.length;i+=4) {
+        const gray = Math.round(.299*pixels.data[i]+.587*pixels.data[i+1]+.114*pixels.data[i+2]);
+        pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=gray;
+      }
+      ctx.putImageData(pixels,0,0);
+      texture.refresh();
+    }
+    this.disabledGoImage=addUI(this.add.image(320,580,disabledKey).setScrollFactor(0).setDepth(112));
     this.refreshRaceClassSelection();
     if (this.bossRaceMode) { this.raceClassPrevText?.setVisible(false); this.raceClassNextText?.setVisible(false); }
     this.refreshPredictionLabels();
     this.refreshRaceSkillSelection();
     this.countText.setVisible(false);
   }
-  cycleRaceSkill() {
+  refreshTrackSelection() {
+    this.trackButtons.forEach(({track,button})=> {
+      const selected = track === this.track;
+      button.setVisible(selected);
+    });
+    this.refreshStartAvailability();
+  }
+  cycleRaceSkill(direction = 1) {
     if (this.raceStarted || this.ended) return;
     const skills = ['explosive_start','technical_run','second_wind','heavy_push','feather_dash','final_sprint'];
     const current = Math.max(0, skills.indexOf(this.playerRaceSkill));
-    this.playerRaceSkill = skills[(current + 1) % skills.length];
+    this.playerRaceSkill = skills[(current + direction + skills.length) % skills.length];
     GAME_ATTRIBUTES.race_skill = this.playerRaceSkill;
     save();
     this.refreshRaceSkillSelection();
@@ -459,30 +509,55 @@ class JockeyMinigame extends Phaser.Scene {
     if (!this.skillSelectionText) return;
     const names = { explosive_start: 'EXPLOSIVE START', technical_run: 'TECHNICAL RUN', second_wind: 'SECOND WIND', heavy_push: 'HEAVY PUSH', feather_dash: 'FEATHER DASH', final_sprint: 'FINAL SPRINT' };
     const descriptions = { explosive_start: 'Fast opening acceleration', technical_run: 'Smooths bad speed fluctuations', second_wind: 'Recovers speed mid-race', heavy_push: 'Powerful momentum burst', feather_dash: 'Quick lightweight dash', final_sprint: 'Strong boost in the final seconds' };
-    this.skillSelectionText.setText(`${names[this.playerRaceSkill]}  ◀ ▶`);
-    this.skillSelectionText.setStyle({ backgroundColor: this.playerRaceSkill === 'final_sprint' ? '#8b641c' : '#245b2a' });
+    this.skillSelectionText.setText(names[this.playerRaceSkill]);
     if (this.skillDescriptionText && this.skillDescriptionText.active) this.skillDescriptionText.setText(descriptions[this.playerRaceSkill] || '');
   }
-  cyclePrediction(slot) {
-    if (this.raceStarted || this.ended) return;
-    const usedByOthers = new Set(this.predictions.filter((_, i) => i !== slot));
-    let next = this.predictions[slot];
-    for (let step = 1; step <= this.roster.length; step++) {
-      const candidate = (this.predictions[slot] + step) % this.roster.length;
-      if (!usedByOthers.has(candidate)) { next = candidate; break; }
+  togglePrediction(index) {
+    if (this.raceStarted || this.ended || index <= 0 || index >= this.roster.length) return;
+    const slot = this.predictions.indexOf(index);
+    if (slot > 0) this.predictions[slot] = null;
+    else {
+      const empty = this.predictions.indexOf(null);
+      if (empty < 0) return;
+      this.predictions[empty] = index;
     }
-    this.predictions[slot] = next;
     this.refreshPredictionLabels();
+  }
+  predictionsComplete() {
+    return this.predictions?.length === 3 && this.predictions[0] === 0 &&
+      this.predictions.slice(1).every(i => Number.isInteger(i) && i > 0 && i < this.roster.length) &&
+      new Set(this.predictions).size === 3;
   }
   refreshPredictionLabels() {
     if (!this.predictionRows) return;
-    this.predictionRows.forEach((row, slot) => row.setText(this.roster[this.predictions[slot]].name));
+    const totals = this.roster.map(entry => ['power','agility','technique','endurance'].reduce((sum,key) => sum + (Number(entry.raceStats?.[key]) || 0), 0));
+    const favorites = [0,1,2,3].sort((a,b) => totals[b]-totals[a] || a-b);
+    this.predictionRows.forEach((row, index) => {
+      const entry = this.roster[index];
+      const frame = this.jockeys[index].renderer.frames.walking_1;
+      row.sprite.setTexture(entry.textureKey, frame).setDisplaySize(130, 130);
+      row.name.setText(entry.name).setFontSize(13);
+      if (row.name.height > 32) row.name.setFontSize(11);
+      row.favorite.setText(['Favorite','Second Favorite','Third Favorite','Fourth Favorite'][favorites.indexOf(index)]);
+
+      const slot = this.predictions.indexOf(index);
+      row.rank.setText(slot < 0 ? '' : ['1st (You)','2nd','3rd'][slot]);
+      row.panel.setStrokeStyle(slot < 0 ? 0 : 3, 0x238b35);
+    });
+    this.refreshStartAvailability();
+  }
+  refreshStartAvailability() {
+    if (!this.predictionStartButton?.active || !this.disabledGoImage?.active) return;
+    const ready = this.tracks.includes(this.track) && this.predictionsComplete();
+    this.disabledGoImage.setVisible(!ready);
+    if (this.predictionStartButton.input) this.predictionStartButton.input.enabled = ready;
   }
   confirmPredictions() {
-    if (this.raceStarted || this.ended) return;
+    if (this.raceStarted || this.ended || !this.tracks.includes(this.track) || !this.predictionsComplete() || !this.predictionRows) return;
     this.predictionObjects.forEach(obj => obj.destroy());
     this.predictionObjects = [];
     this.predictionRows = null;
+    this.quitButton.setPosition(590,42).setVisible(true).setInteractive({ useHandCursor: true });
     this.countdownValue = 3;
     this.countText.setVisible(false);
     this.readyImage.setVisible(true);
@@ -518,6 +593,11 @@ class JockeyMinigame extends Phaser.Scene {
       GAME_ATTRIBUTES.lastBossRaceDay = today;
       save();
     }
+    this.raceDuration = 20000 * this.track.scale;
+    // Scale the actual distance from the starting line, not the viewport width.
+    this.finishX = (640/3-50) + (1900-(640/3-50))*this.track.scale;
+    this.cameraEndX = this.finishX + 20 - 640;
+    this.cameras.main.setBounds(0,0,this.finishX+20,640);
     this.raceStarted = true;
     this.countText.setVisible(false);
     if (this.readyImage?.active) { this.tweens.killTweensOf(this.readyImage); this.readyImage.setVisible(false).setScale(1); }
@@ -528,6 +608,7 @@ class JockeyMinigame extends Phaser.Scene {
       // (1st/2nd/3rd/4th) are shown separately when runners finish.
       j.label.setVisible(false);
       j.speed = 0;
+      j.aiSkillUseAt = this.track.scale * (j.raceSkill === 'explosive_start' ? Phaser.Math.Between(200,900) : j.raceSkill === 'final_sprint' ? Phaser.Math.Between(17000,18500) : Phaser.Math.Between(4500,15500));
       j.targetSpeed = this.rollRaceTargetSpeed(j, 0);
       j.speedChangeAt = this.time.now + 3000;
       j.renderer.playAnimation('walking');
@@ -544,7 +625,7 @@ class JockeyMinigame extends Phaser.Scene {
     }
     this.boostButton.setVisible(true).setInteractive(new Phaser.Geom.Circle(50,50,50),Phaser.Geom.Circle.Contains,true);
     this.boostButton.setFillStyle(this.skillColor());
-    this.cameraTween = this.tweens.add({ targets: this.cameras.main, scrollX: 1280, duration: 20000, ease: 'Linear', onComplete: () => { this.cameraTween = null; this.cameraPanComplete = true; this.maybeFinishRace(); } });
+    this.cameraTween = this.tweens.add({ targets: this.cameras.main, scrollX: this.cameraEndX, duration: this.raceDuration, ease: 'Linear', onComplete: () => { this.cameraTween = null; this.cameraPanComplete = true; this.maybeFinishRace(); } });
     this.time.delayedCall(700, () => {
       if (this.goImage && this.goImage.active) this.goImage.setVisible(false);
     });
@@ -657,9 +738,9 @@ class JockeyMinigame extends Phaser.Scene {
   canActivateRaceSkill(runner, skillId, time) {
     if (!runner || runner.finished || runner.skillUsed || !this.raceStarted || this.ended) return false;
     const elapsed = Math.max(0, time - this.raceStartTime);
-    if (skillId === 'explosive_start') return elapsed <= 6500;
-    if (skillId === 'final_sprint') return elapsed >= 16500 && elapsed <= 20500;
-    return elapsed >= 1000;
+    if (skillId === 'explosive_start') return elapsed <= 6500 * this.track.scale;
+    if (skillId === 'final_sprint') return elapsed >= 17000 * this.track.scale && elapsed <= 20500 * this.track.scale;
+    return elapsed >= 1000 * this.track.scale;
   }
   activateRaceSkill(runner, skillId, isPlayer = false) {
     if (!runner || runner.skillUsed) return false;
@@ -673,10 +754,10 @@ class JockeyMinigame extends Phaser.Scene {
     const effects = {
       // Race skills are deliberately modest: they provide a tactical edge,
       // but cannot erase a large stat gap or stack into a guaranteed upset.
-      explosive_start: { duration: 1200, multiplier: 1.08 + power / 1200 + agility / 1800, color: 0xff7138, label: 'EXPLOSIVE START!', symbol: '!!' },
+      explosive_start: { duration: 1200 * this.track.scale, multiplier: 1.08 + power / 1200 + agility / 1800, color: 0xff7138, label: 'EXPLOSIVE START!', symbol: '!!' },
       technical_run: { duration: 2200, multiplier: 1.025 + technique / 2000, color: 0x45d9ff, label: 'TECHNICAL RUN!', symbol: '◎' },
       second_wind: { duration: 1800, multiplier: 1.05 + endurance / 1200, color: 0x68e68b, label: 'SECOND WIND!', symbol: '+' },
-      heavy_push: { duration: 1400, multiplier: 1.05 + power / 1300 + weightProgress * 0.025, color: 0xd69a55, label: 'HEAVY PUSH!', symbol: '◆' },
+      heavy_push: { duration: 1400, multiplier: 1.05 + power / 1300 + 0, color: 0xd69a55, label: 'HEAVY PUSH!', symbol: '◆' },
       feather_dash: { duration: 1200, multiplier: 1.06 + agility / 1100 + (1 - weightProgress) * 0.03, color: 0x9beaff, label: 'FEATHER DASH!', symbol: '»' },
       final_sprint: { duration: 1000 + endurance * 3, multiplier: 1.04 + power / 2000 + endurance / 2500, color: 0xffd83d, label: 'FINAL SPRINT!', symbol: '★' }
     };
@@ -842,23 +923,28 @@ class JockeyMinigame extends Phaser.Scene {
         return;
       }
       if (time >= j.speedChangeAt) {
-        const raceProgress = Phaser.Math.Clamp((time - this.raceStartTime) / 20000, 0, 1);
+        const raceProgress = Phaser.Math.Clamp((time - this.raceStartTime) / this.raceDuration, 0, 1);
         j.targetSpeed = this.rollRaceTargetSpeed(j, raceProgress);
         j.speedChangeAt = time + 3000;
       }
       // Give every runner an immediate 2x velocity for the first two seconds;
       // after that, return to the normal acceleration response.
       // The final three seconds retain the modest 1.3x sprint boost.
-      const openingInstantSpeed = time < this.raceStartTime + 2000;
+      const openingInstantSpeed = time < this.raceStartTime + 2000 * this.track.scale;
       if (openingInstantSpeed) j.speed = j.targetSpeed;
       else {
         const agility = Phaser.Math.Clamp(Number(j.raceStats && j.raceStats.agility) || 5, 5, 120);
-        const responseRate = 1.2 * (0.65 + agility / 100 * 0.7);
+        const responseRate = j.targetSpeed >= j.speed ? 1.2 * (0.65 + agility / 100 * 1.4) : 0.85;
         j.speed += (j.targetSpeed - j.speed) * Math.min(1, dt * responseRate);
       }
-      const finalSprint = time >= this.raceStartTime + 17000;
+      const finalSprint = time >= this.raceStartTime + 17000 * this.track.scale;
       const playerBoostActive = j.index === 0 && time < this.playerBoostUntil;
-      const speedMultiplier = openingInstantSpeed ? 2 : (finalSprint ? 1.3 : 1);
+      const progress = Phaser.Math.Clamp((time-this.raceStartTime)/this.raceDuration,0,1);
+      const power = Phaser.Math.Clamp(Number(j.raceStats.power)||5,5,120);
+      const endurance = Phaser.Math.Clamp(Number(j.raceStats.endurance)||5,5,120);
+      const openingPower = 1 + (power-50)/500 * Math.max(0,1-progress/.35);
+      const fatigue = 1 - this.track.fatigue * progress * progress * (1-endurance/140);
+      const speedMultiplier = (openingInstantSpeed ? 2 : (finalSprint ? 1.3 : 1)) * openingPower * fatigue;
       // Normal target speeds are capped at 74 px/s. While the button boost
       // is active, the player's speed is fixed at 2x that maximum for 3s.
       const activeSkillMultiplier = j.skillUntil > time ? j.skillMultiplier : 1;
@@ -870,9 +956,9 @@ class JockeyMinigame extends Phaser.Scene {
       // of the camera's visible right edge.
       const minX = cameraLeft + 2;
       const spriteWidth = Math.max(24, j.sprite.displayWidth);
-      const finishLeftX = 1900 - spriteWidth;
+      const finishLeftX = this.finishX - spriteWidth;
       const maxX = Math.min(finishLeftX, cameraRight - spriteWidth - 2);
-      if (cameraRight >= 1900 && nextX >= finishLeftX && previousX < finishLeftX) {
+      if (cameraRight >= this.finishX && nextX >= finishLeftX && previousX < finishLeftX) {
         const distance = Math.max(0.0001, nextX - previousX);
         finishCandidates.push({ runner: j, fraction: Phaser.Math.Clamp((finishLeftX - previousX) / distance, 0, 1), finishLeftX });
       }
@@ -890,7 +976,7 @@ class JockeyMinigame extends Phaser.Scene {
     if (this.boostButton && this.boostButton.active && this.raceStarted && !this.playerBoostUsed) {
       const player = this.jockeys[0];
       const ready = this.canActivateRaceSkill(player, this.playerRaceSkill, time);
-      this.boostButton.setVisible(ready || this.playerRaceSkill === 'final_sprint' && time < this.raceStartTime + 16500 || this.playerRaceSkill === 'explosive_start' && time < this.raceStartTime + 6500);
+      this.boostButton.setVisible(ready || this.playerRaceSkill === 'final_sprint' && time < this.raceStartTime + 17000 * this.track.scale || this.playerRaceSkill === 'explosive_start' && time < this.raceStartTime + 6500 * this.track.scale);
       this.boostButtonIcon?.setVisible(this.boostButton.visible).setAlpha(ready ? 1 : .45);
       this.boostButton.setFillStyle(this.skillColor(),ready ? .96 : .4);
 
@@ -931,6 +1017,7 @@ class JockeyMinigame extends Phaser.Scene {
         try { this.sound.play('jockey-whistle', { volume: Number(this.mainScene && this.mainScene.sfxVolume != null ? this.mainScene.sfxVolume : .7) }); } catch (e) { console.warn('[Jockey] Could not play SE_whistle.wav', e); }
       }
       j.speed = 0;
+      j.aiSkillUseAt = this.track.scale * (j.raceSkill === 'explosive_start' ? Phaser.Math.Between(200,900) : j.raceSkill === 'final_sprint' ? Phaser.Math.Between(17000,18500) : Phaser.Math.Between(4500,15500));
       const resultState = j.rank === 1 ? MeguRenderer.STATES.VERY_HAPPY
         : (j.rank === 2 ? MeguRenderer.STATES.HAPPY
           : (j.rank === 3 ? MeguRenderer.STATES.WORRIED : MeguRenderer.STATES.VERY_SAD));
@@ -980,7 +1067,7 @@ class JockeyMinigame extends Phaser.Scene {
       }
       const wonGoldenTicket = Phaser.Math.Between(1, 10) === 1;
       if (wonGoldenTicket) {
-        GAME_ATTRIBUTES.goldenFlightTicket = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.goldenFlightTicket) || 0)) + 1;
+        awardConsumableItem("goldenFlightTicket", 1, this.mainScene);
         bossRaceTicketMessage = `${bossRaceTicketMessage ? bossRaceTicketMessage + '\n' : ''}GOLDEN FLIGHT TICKET WON!`;
       } else {
         bossRaceTicketMessage = `${bossRaceTicketMessage ? bossRaceTicketMessage + '\n' : ''}NO GOLDEN FLIGHT TICKET (10% CHANCE)`;
@@ -1038,7 +1125,7 @@ class JockeyMinigame extends Phaser.Scene {
     const classProgress = Phaser.Math.Clamp(((selectedClass && selectedClass.averageTotal) || 20) - 20, 0, 340) / 340;
     const basePayout = this.bossRaceMode ? 40000 : Math.round(1000 + 19000 * classProgress);
     const payoutMultiplier = exactThird ? 5 : exactSecond ? 2 : exactFirst ? 1 : 0;
-    const payout = basePayout * payoutMultiplier;
+    const payout = Math.round(basePayout * payoutMultiplier * this.track.scale);
     if (payout > 0) {
       if (this.mainScene && typeof this.mainScene.changeGold === 'function') this.mainScene.changeGold(payout);
       else { GAME_ATTRIBUTES.gold = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.gold) || 0)) + payout; save(); }

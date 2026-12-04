@@ -5,9 +5,9 @@ Object.assign(Main.prototype, {
       this.medicineConfirmationObjects = null;
       if (modal) modal.forEach(object => { if (object && object.active) object.destroy(); });
     },
-    openMedicineConfirmation(itemKey) {
+    openMedicineConfirmation(itemKey, custom = null) {
       this.closeMedicineConfirmation();
-      this.closeFooterMenu();
+      if (!custom) this.closeFooterMenu();
       const objects = [];
       this.medicineConfirmationObjects = objects;
       const add = object => { objects.push(object); return object; };
@@ -28,14 +28,16 @@ Object.assign(Main.prototype, {
         voltamin: { name: 'Voltamin', icon: 'voltamin-confirm-icon', description: 'Restore electricity to 99 W (3 charges).' },
         voltaminLite: { name: 'Voltamin-Lite', icon: 'voltamin-lite-confirm-icon', description: 'Add one charge, up to 99 W (3 charges).' }
       };
-      const medicine = medicines[itemKey];
+      const medicine = custom || medicines[itemKey];
       if (!medicine) return;
       const quantity = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[itemKey]) || 0));
+      if (medicine.icon) {
       const icon = add(this.add.image(cx, top + 77, medicine.icon)
         .setScrollFactor(0).setDepth(depth + 2));
       const iconScale = Math.min(1, 68 / Math.max(icon.width, icon.height));
       icon.setScale(iconScale);
-      add(this.add.text(cx, top + 137, `Do you want to use ${medicine.name}? Holds: ${quantity}`, {
+      }
+      add(this.add.text(cx, top + 137, custom ? custom.message : `Do you want to use ${medicine.name}? Holds: ${quantity}`, {
         fontFamily: 'sans-serif', fontSize: '16px', color: '#c9ff9f',
         stroke: '#18351b', strokeThickness: 3, align: 'center',
         wordWrap: { width: 424 }
@@ -61,14 +63,15 @@ Object.assign(Main.prototype, {
           callback();
         });
       };
-      makeButton(okX, 'elixir-confirm-ok', () => this.useMeguMedicine(itemKey));
+      makeButton(okX, 'elixir-confirm-ok', () => custom ? custom.onConfirm() : this.useMeguMedicine(itemKey));
       makeButton(cancelX, 'elixir-confirm-close', () => {});
     },
     openFooterMenu(kind) {
       // Bottom-bar menus are unavailable in Friend Visit; RETURN HOME is the
       // only room control besides petting the player's MEGU.
       if (this.visitingHouse || this.friendHouseTransition) return;
-      if (!this.prepareForExternalInteraction()) return;
+      if (GAME_ATTRIBUTES.inDaycare === true && !['care','store','options'].includes(kind)) return;
+      if (!this.prepareForExternalInteraction(true)) return;
       const menuConfig = {
         care: { key: 'menu-care', label: 'Care menu' },
         options: { key: 'menu-options', label: 'Settings menu' },
@@ -181,14 +184,41 @@ Object.assign(Main.prototype, {
           { x: 68, y: 274, action: () => this.openAdventureModeMenu() },
           { x: 208, y: 274, action: () => {
             const playerMeguDef = launchMegu();
+            if (!playerMeguDef || this.walkLaunchPending) return;
             this.closeFooterMenu();
-            // Fade the home scene before starting Walk; the minigame then fades in
-            // over the paused home scene so no home interactions remain available.
-            this.cameras.main.fadeOut(250, 0, 0, 0);
-            this.time.delayedCall(260, () => {
-              this.scene.pause('default');
-              this.scene.launch('WalkMinigame', { playerMeguDef });
-              this.scene.bringToTop('WalkMinigame');
+            const remaining = Math.max(0, (Number(GAME_ATTRIBUTES.walkCooldownUntil) || 0) - Date.now());
+            const launch = () => {
+              if (this.walkLaunchPending || GAME_ATTRIBUTES.inDaycare === true) return;
+              this.walkLaunchPending = true;
+              GAME_ATTRIBUTES.walkCooldownUntil = Date.now() + 8 * 60 * 60 * 1000;
+              save();
+              this.cameras.main.fadeOut(250, 0, 0, 0);
+              this.time.delayedCall(260, () => {
+                this.walkLaunchPending = false;
+                this.scene.pause('default');
+                this.scene.launch('WalkMinigame', { playerMeguDef });
+                this.scene.bringToTop('WalkMinigame');
+              });
+            };
+            if (!remaining) { launch(); return; }
+            const minutes = Math.ceil(remaining / 60000);
+            this.openMedicineConfirmation('elixir', {
+              icon: 'elixir-confirm-icon',
+              message: `Refresh stroll cooldown? Cost: 3 Elixirs. Holds: ${Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.elixir) || 0))}`,
+              description: `Available in ${Math.floor(minutes / 60)}h ${minutes % 60}m. Use 3 Elixirs to stroll now.`,
+              onConfirm: () => {
+                if (this.walkLaunchPending || GAME_ATTRIBUTES.inDaycare === true) return;
+                if ((Number(GAME_ATTRIBUTES.walkCooldownUntil) || 0) > Date.now()) {
+                  const held = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.elixir) || 0));
+                  if (held < 3) { this.showMeguMessage('Not enough Elixirs.', true, 3000, true); return; }
+                  GAME_ATTRIBUTES.elixir = held - 3;
+                  if (this.cache.audio.exists('stroll-continuation-sfx')) {
+                    try { this.sound.play('stroll-continuation-sfx', { volume: Number(this.sfxVolume ?? 0.7) }); } catch (e) { console.warn('[Walk] Continuation sound failed', e); }
+                  }
+                }
+                launch();
+                this.updateGameAttributeDisplay();
+              }
             });
           } }, // Walk pick-a-door minigame.
           { x: 348, y: 274, action: () => { this.closeFooterMenu(); this.scene.resume('default'); this.scene.launch('TakePhotoMode', { playerMeguDef: launchMegu() }); this.scene.bringToTop('TakePhotoMode'); } },
@@ -199,10 +229,17 @@ Object.assign(Main.prototype, {
             if (!playerMeguDef) return;
             this.closeFooterMenu();
             this.openGymMode(playerMeguDef);
-          } } // Gym.
+          } }, // Gym.
+          { x: 348, y: 405, action: () => {
+            if (!window.SurfMode) return;
+            const playerMeguDef = launchMegu();
+            if (!playerMeguDef) return;
+            this.closeFooterMenu(); this.scene.pause('default');
+            this.scene.launch('SurfMode', { playerMeguDef }); this.scene.bringToTop('SurfMode');
+          } } // Surfing.
         ];
         outingItems.forEach((item, index) => {
-          const cfg = MeguMenuLayouts.button(this, 'outing', ['sumo','jockey','ball_toss','jump_rope','adventure','walk','photo','invite_friend','visit_friend','gym'][index], {x:item.x,y:item.y,width:85,height:85});
+          const cfg = MeguMenuLayouts.button(this, 'outing', ['sumo','jockey','ball_toss','jump_rope','adventure','walk','photo','invite_friend','visit_friend','gym','surf'][index], {x:item.x,y:item.y,width:85,height:85});
           const x = cfg.hitboxX ?? cfg.x;
           const y = cfg.hitboxY ?? cfg.y;
           // Exact top-left canvas coordinates and 85x85 dimensions supplied for Outing.
@@ -243,6 +280,17 @@ Object.assign(Main.prototype, {
           objects.push(zone);
         });
   
+        const study = MeguMenuLayouts.button(this, 'megu', 'study_room', {x:208,y:143,width:85,height:85});
+        const studyButton = this.add.rectangle(study.x + study.width/2, study.y + study.height/2, study.width, study.height, 0xf5e4c5)
+          .setStrokeStyle(2, 0x8b6948).setScrollFactor(0).setDepth(33);
+        const studyLabel = this.add.text(study.x + study.width/2, study.y + study.height/2, 'STUDY\nROOM', {fontFamily:'Bebas Neue, sans-serif',fontSize:'22px',color:'#60482f',align:'center'}).setOrigin(0.5).setScrollFactor(0).setDepth(33.1);
+        const studyZone = MeguMenuLayouts.zone(this, 'megu', 'study_room', study).setScrollFactor(0).setDepth(34).setInteractive({useHandCursor:true});
+        studyZone.on('pointerdown', (pointer, x, y, event) => {
+          event?.stopPropagation();
+          this.openStudyRoom();
+        });
+        objects.push(studyButton, studyLabel, studyZone);
+
         // Medicine actions occupy the second row (y=274).
         const medicineButtons = [
           { x: 68, key: 'elixir' },
@@ -289,6 +337,7 @@ Object.assign(Main.prototype, {
           [488, 404, 'layoutLoad']
         ];
         careButtons.forEach(([x, y, action]) => {
+          if (GAME_ATTRIBUTES.inDaycare === true) return;
           const tx = x;
           const ty = y;
           const buttonW = 85;
@@ -297,6 +346,12 @@ Object.assign(Main.prototype, {
           this.addCareMenuHotspot(objects, cfg.hitboxX ?? cfg.x, cfg.hitboxY ?? cfg.y, cfg.hitboxWidth ?? cfg.width, cfg.hitboxHeight ?? cfg.height, action);
         });
   
+        const daycare = MeguMenuLayouts.button(this,'care','daycare',{x:68,y:535,width:85,height:85});
+        const cx=daycare.x+daycare.width/2, cy=daycare.y+daycare.height/2;
+        const daycareZone=this.add.zone(cx,cy,daycare.width,daycare.height).setScrollFactor(0).setDepth(34).setInteractive({useHandCursor:true});
+        daycareZone.on('pointerdown',(p,x,y,event)=>{event?.stopPropagation();this.openDaycareRoom();});
+        objects.push(daycareZone);
+
         // Quit/close control uses the same Care-artwork-local coordinate space.
         const quitCfg = MeguMenuLayouts.button(this, 'care', 'close', {x:523,y:726,width:49,height:37});
         const quitX = quitCfg.hitboxX ?? quitCfg.x;

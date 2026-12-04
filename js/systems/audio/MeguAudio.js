@@ -190,6 +190,8 @@ Object.assign(Main.prototype, {
       this.jukeboxPlaybackRequestId = (this.jukeboxPlaybackRequestId || 0) + 1;
       // Destroy every modal object, even if Phaser has already marked it inactive.
       // In particular, never leave the dimming backdrop or its hit area behind.
+      this.jukeboxStringPickerScope?.destroy();
+      this.jukeboxStringPickerScope = null;
       this.destroyUiObjects(this.jukeboxMenuObjects, { removeListeners: true, destroyInactive: true });
       this.jukeboxMenuObjects = [];
       this.jukeboxMenuOpen = false;
@@ -213,112 +215,29 @@ Object.assign(Main.prototype, {
       this.jukeboxMenuOriginalTrackId = object.jukeboxTrackId != null ? String(object.jukeboxTrackId)
         : (object.bgmId != null ? String(object.bgmId) : null);
       this.jukeboxMenuSelectedTrackId = this.jukeboxMenuOriginalTrackId;
-      const objects = this.jukeboxMenuObjects = [];
-      const add = item => { objects.push(item); return item; };
-      // The modal backdrop deliberately does not close the picker. It consumes
-      // clicks outside the panel so world interactions cannot leak through.
-      const backdrop = add(this.add.rectangle(W / 2, CANVAS_H / 2, W, CANVAS_H, 0x080d19, 0.82)
-        .setDepth(100).setScrollFactor(0).setInteractive());
-      // Clicking outside the panel is an explicit cancel, not a pass-through click.
-      // This also guarantees the backdrop is removed rather than leaving the room dim.
-      backdrop.on('pointerdown', pointer => {
-        if (pointer && pointer.event && pointer.event.stopPropagation) pointer.event.stopPropagation();
-        if (this.jukeboxMenuOpen) this.cancelJukeboxMenu();
-      });
-      const panel = add(this.add.rectangle(W / 2, 425, 570, 650, 0xf4ead7, 1)
-        .setStrokeStyle(5, 0x806f5a).setDepth(101).setScrollFactor(0).setInteractive());
-      panel.on('pointerdown', pointer => { if (pointer && pointer.event && pointer.event.stopPropagation) pointer.event.stopPropagation(); });
-      add(this.add.text(W / 2, 125, 'JUKEBOX', { fontFamily: 'Arial', fontSize: '28px', fontStyle: 'bold', color: '#5a402c' })
-        .setOrigin(0.5).setDepth(102).setScrollFactor(0));
-      const close = add(this.add.text(575, 126, '✕', { fontFamily: 'Arial', fontSize: '26px', fontStyle: 'bold', color: '#8a493d' })
-        .setOrigin(0.5).setDepth(103).setScrollFactor(0).setInteractive({ useHandCursor: true }));
-      close.on('pointerdown', () => this.cancelJukeboxMenu());
-      const rowObjects = [];
-      const addRowObject = item => { rowObjects.push(item); objects.push(item); return item; };
-      const pageSize = 7;
-      const drawPage = () => {
-        rowObjects.forEach(item => {
-          if (item && item.active) {
-            if (item.disableInteractive) item.disableInteractive();
-            item.destroy();
-          }
-        });
-        rowObjects.length = 0;
-        const tracks = this.jukeboxTracks || [];
-        const pageCount = Math.max(1, Math.ceil(tracks.length / pageSize));
-        this.jukeboxMenuPage = Phaser.Math.Clamp(this.jukeboxMenuPage, 0, pageCount - 1);
-        tracks.slice(this.jukeboxMenuPage * pageSize, (this.jukeboxMenuPage + 1) * pageSize).forEach((track, rowIndex) => {
-          const y = 190 + rowIndex * 62;
-          const unlocked = Number(track.level || 1) <= Math.max(1, Number(GAME_ATTRIBUTES.level) || 1);
-          const selected = this.jukeboxMenuSelectedTrackId === String(track.id);
-          const row = addRowObject(this.add.rectangle(W / 2, y + 24, 510, 54, selected ? 0xffd86b : 0xffffff, unlocked ? 0.96 : 0.48)
-            .setStrokeStyle(selected ? 4 : 1, selected ? 0xb37b25 : 0xc8b99f).setDepth(104).setScrollFactor(0));
-          const label = this.add.text(88, y + 9, `${selected ? '♫ ' : ''}${track.name || `Track ${track.id}`}`, {
-            fontFamily: 'Arial', fontSize: '16px', fontStyle: selected ? 'bold' : 'normal', color: unlocked ? '#4b3828' : '#8b8175',
-            wordWrap: { width: 425 }
-          }).setDepth(105).setScrollFactor(0);
-          addRowObject(label);
-          const lock = !unlocked ? addRowObject(this.add.text(548, y + 23, `Lv.${track.level}`, { fontFamily: 'Arial', fontSize: '12px', color: '#8b493d' }).setOrigin(1, 0.5).setDepth(106).setScrollFactor(0)) : null;
-          // Every catalogue entry remains selectable. The level label is shown
-          // as information, but it must not silently disable the row's hit area.
-          const selectTrack = async pointer => {
-            if (pointer && pointer.event && pointer.event.stopPropagation) pointer.event.stopPropagation();
-            if (!this.jukeboxMenuOpen) return;
-            const targetObject = GAME_ATTRIBUTES.furn && GAME_ATTRIBUTES.furn[this.jukeboxMenuFurnitureIndex];
-            if (!targetObject || !this.isJukeboxFurnitureObject(targetObject)) { this.closeJukeboxMenu(); return; }
-            this.jukeboxMenuSelectedTrackId = String(track.id);
-            drawPage();
-            try {
-              // A pointer gesture unlocks browser audio; preview the highlighted
-              // track immediately, while Confirm remains the only save action.
-              this.audioUnlocked = true;
-              await this.playJukeboxTrack(track.id);
-            } catch (error) {
-              console.warn('[MEGU] Jukebox preview could not be played:', error);
-            }
-          };
-          // A transparent hit target above both the row and its label makes the
-          // entire visible entry reliably clickable on mouse and touch.
-          const hitZone = addRowObject(this.add.rectangle(W / 2, y + 24, 510, 54, 0xffffff, 0.001)
-            .setDepth(107).setScrollFactor(0).setInteractive({ useHandCursor: true }));
-          hitZone.on('pointerdown', selectTrack);
-          label.setInteractive({ useHandCursor: true });
-          label.on('pointerdown', selectTrack);
-        });
-        const pageText = addRowObject(this.add.text(W / 2, 642, `${this.jukeboxMenuPage + 1} / ${pageCount}`, { fontFamily: 'Arial', fontSize: '15px', color: '#5a402c' })
-          .setOrigin(0.5).setDepth(103).setScrollFactor(0));
-        const prev = addRowObject(this.add.text(185, 642, '◀ PREV', { fontFamily: 'Arial', fontSize: '15px', color: this.jukeboxMenuPage > 0 ? '#5a402c' : '#b7ad9e' })
-          .setOrigin(0.5).setDepth(104).setScrollFactor(0).setInteractive({ useHandCursor: true }));
-        const next = addRowObject(this.add.text(455, 642, 'NEXT ▶', { fontFamily: 'Arial', fontSize: '15px', color: this.jukeboxMenuPage < pageCount - 1 ? '#5a402c' : '#b7ad9e' })
-          .setOrigin(0.5).setDepth(104).setScrollFactor(0).setInteractive({ useHandCursor: true }));
-        prev.on('pointerdown', () => { if (this.jukeboxMenuPage > 0) { this.jukeboxMenuPage--; drawPage(); } });
-        next.on('pointerdown', () => { if (this.jukeboxMenuPage < pageCount - 1) { this.jukeboxMenuPage++; drawPage(); } });
-      };
-      if (!this.jukeboxTracks.length) {
-        add(this.add.text(W / 2, 390, 'No BGM tracks are available.', { fontFamily: 'Arial', fontSize: '18px', color: '#5a402c' })
-          .setOrigin(0.5).setDepth(103).setScrollFactor(0));
-      } else drawPage();
-  
-      const cancelButton = add(this.add.text(215, 710, 'CANCEL', {
-        fontFamily: 'Arial', fontSize: '18px', fontStyle: 'bold', color: '#754b3b', backgroundColor: '#e4d3bd', padding: { x: 22, y: 12 }
-      }).setOrigin(0.5).setDepth(106).setScrollFactor(0).setInteractive({ useHandCursor: true }));
-      cancelButton.on('pointerdown', () => this.cancelJukeboxMenu());
-      const confirmButton = add(this.add.text(425, 710, 'CONFIRM', {
-        fontFamily: 'Arial', fontSize: '18px', fontStyle: 'bold', color: '#49351f', backgroundColor: '#ffd86b', padding: { x: 22, y: 12 }
-      }).setOrigin(0.5).setDepth(106).setScrollFactor(0).setInteractive({ useHandCursor: true }));
-      confirmButton.on('pointerdown', () => {
-        const targetObject = GAME_ATTRIBUTES.furn && GAME_ATTRIBUTES.furn[this.jukeboxMenuFurnitureIndex];
-        if (!targetObject || !this.isJukeboxFurnitureObject(targetObject)) { this.closeJukeboxMenu(); return; }
-        if (this.jukeboxMenuSelectedTrackId == null || this.jukeboxMenuSelectedTrackId === '') {
-          delete targetObject.jukeboxTrackId;
-          delete targetObject.bgmId;
-          this.playJukeboxTrack(null);
-        } else {
-          targetObject.jukeboxTrackId = String(this.jukeboxMenuSelectedTrackId);
-          delete targetObject.bgmId;
+      const tracks = this.jukeboxTracks || [];
+      this.jukeboxStringPickerScope = MeguStringPicker.open(this, {
+        title: 'Select Music', board: false,
+        entries: tracks.map(track => ({label: `${track.name || `Track ${track.id}`}${Number(track.level || 1) > Math.max(1, Number(GAME_ATTRIBUTES.level) || 1) ? `  (Lv.${track.level})` : ''}`})),
+        selected: tracks.findIndex(track => String(track.id) === this.jukeboxMenuSelectedTrackId),
+        onSelect: async index => {
+          const target = GAME_ATTRIBUTES.furn && GAME_ATTRIBUTES.furn[this.jukeboxMenuFurnitureIndex];
+          if (!target || !this.isJukeboxFurnitureObject(target)) { this.closeJukeboxMenu(); return; }
+          this.jukeboxMenuSelectedTrackId = String(tracks[index].id);
+          this.audioUnlocked = true;
+          try { await this.playJukeboxTrack(tracks[index].id); }
+          catch (error) { console.warn('[MEGU] Jukebox preview could not be played:', error); }
+        },
+        onBack: () => this.cancelJukeboxMenu(),
+        onConfirm: () => {
+          const target = GAME_ATTRIBUTES.furn && GAME_ATTRIBUTES.furn[this.jukeboxMenuFurnitureIndex];
+          if (!target || !this.isJukeboxFurnitureObject(target)) { this.closeJukeboxMenu(); return; }
+          const id = this.jukeboxMenuSelectedTrackId;
+          if (id == null || id === '') { delete target.jukeboxTrackId; delete target.bgmId; }
+          else { target.jukeboxTrackId = String(id); delete target.bgmId; }
+          save(); this.closeJukeboxMenu();
+          this.playJukeboxTrack(id == null || id === '' ? null : id).catch(error => console.warn('[MEGU] Music playback failed:', error));
         }
-        save();
-        this.closeJukeboxMenu();
       });
     },
     async playJukeboxTrack(trackId) {

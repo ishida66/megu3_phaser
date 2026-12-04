@@ -250,16 +250,17 @@ Object.assign(Main.prototype, {
     this.g.clear();
   },
   updateHomePetMovement(time) {
+    const bounds = this.daycareRoomActive ? this.daycareRoomBounds() : null;
     const step = Math.floor(time / 500), beat = step % 2;
     if (step !== this.lastStep) {
       this.lastStep = step;
       const foodApproach = this.foodSequenceActive && this.foodSequenceStage === 'approaching';
-      const can = !this.bathMode && !this.editMode && Number(GAME_ATTRIBUTES.health) > 0 && !this.movementStopped && !this.foodActionActive && !this.foodSequenceActive;
+      const can = !this.pettingActive && !this.bathMode && !this.editMode && Number(GAME_ATTRIBUTES.health) > 0 && !this.movementStopped && !this.foodActionActive && !this.foodSequenceActive;
       if ((this.movementStopped && !foodApproach) || this.foodActionActive || (this.foodSequenceActive && !foodApproach)) {
         this.target.x = this.pet.x; this.target.y = this.pet.y; this.wander = false;
       }
       if (can && Math.hypot(this.target.x - this.pet.x, this.target.y - this.pet.y) <= 0.5 && Math.random() < 0.1) {
-        const wanderPoint = randomHomeWalkablePoint();
+        const wanderPoint = bounds ? {x:Phaser.Math.FloatBetween(bounds.left,bounds.right),y:Phaser.Math.FloatBetween(bounds.top,bounds.bottom)} : randomHomeWalkablePoint();
         this.target.x = wanderPoint.x;
         this.target.y = wanderPoint.y;
         this.wander = true;
@@ -268,14 +269,14 @@ Object.assign(Main.prototype, {
     // Move in discrete, small increments on a short timer instead of smooth per-frame motion.
     const foodApproach = this.foodSequenceActive && this.foodSequenceStage === 'approaching';
     if (this.movementStopped && !foodApproach) { this.target.x = this.pet.x; this.target.y = this.pet.y; this.wander = false; }
-    const canMove = !(this.levelUpCelebrationUntil && time < this.levelUpCelebrationUntil) && !this.stressCelebrationActive && !this.accessoryPickerOpen && !this.accessoryEditorOpen && !this.bathMode && !this.editMode && (Number(GAME_ATTRIBUTES.health) > 0 || foodApproach) && (!this.movementStopped || foodApproach) && !this.foodActionActive && (!this.foodSequenceActive || foodApproach) && !(this.petClickUntil && time < this.petClickUntil);
+    const canMove = !this.pettingActive && !(this.levelUpCelebrationUntil && time < this.levelUpCelebrationUntil) && !this.stressCelebrationActive && !this.accessoryPickerOpen && !this.accessoryEditorOpen && !this.bathMode && !this.editMode && (Number(GAME_ATTRIBUTES.health) > 0 || foodApproach) && (!this.movementStopped || foodApproach) && !this.foodActionActive && (!this.foodSequenceActive || foodApproach) && !(this.petClickUntil && time < this.petClickUntil);
     const dx = this.target.x - this.pet.x, dy = this.target.y - this.pet.y, d = Math.hypot(dx, dy);
     if (canMove && d > 0.5) {
       if (!this.nextMoveStepAt || time >= this.nextMoveStepAt) {
         const stepSize = (this.wander ? 4 : 12) * (this.clickMoveActive ? 2 : 1) * 0.5;
         const distance = Math.min(d, stepSize);
         const nextX=this.pet.x+dx/d*distance, nextY=this.pet.y+dy/d*distance;
-        if(!isInsideHomeWalkableArea(nextX,nextY)){
+        if(!(bounds ? nextX>=bounds.left && nextX<=bounds.right && nextY>=bounds.top && nextY<=bounds.bottom : isInsideHomeWalkableArea(nextX,nextY))){
           this.target.x=this.pet.x; this.target.y=this.pet.y; this.wander=false; this.clickMoveActive=false;
         } else {
           this.pet.x=nextX; this.pet.y=nextY; this.look = Math.sign(dx);
@@ -370,7 +371,7 @@ Object.assign(Main.prototype, {
     const lowSatietyFrame = atlasKey + '_9-2x';
     const incapacitatedFrame = lowSatietyFrame;
     const lowSatietyIdle = !healthIncapacitated && !moving && !clicked && !foodPose && !idleStillActive &&
-      isMeguLowSatiety() && this.textures.exists(atlasKey) && this.textures.get(atlasKey).has(lowSatietyFrame);
+      Number(GAME_ATTRIBUTES.satiety) < 100 && this.textures.exists(atlasKey) && this.textures.get(atlasKey).has(lowSatietyFrame);
     const frameA = moving ? atlasKey + '_3-2x' : atlasKey + '_5-2x';
     const frameB = moving ? atlasKey + '_4-2x' : atlasKey + '_6-2x';
     // Walking frames toggle only when the character's position is updated.
@@ -399,7 +400,7 @@ Object.assign(Main.prototype, {
       // The home scene decides gameplay state and position; MeguRenderer owns
       // frame selection, standing animation, blinking, and emotional pose locks.
       const characterFlipX = idleStillActive ? ((this.look > 0) !== this.idleStillMirror) : (this.look > 0);
-      const characterDepth = 4 + (this.pet.y - 400) * 0.01;
+      const characterDepth = (this.daycareRoomActive ? 50001 : 4) + (this.pet.y - 400) * 0.01;
       let requestedState = null;
       if (healthIncapacitated || lowSatietyIdle) requestedState = MeguRenderer.STATES.VERY_SAD;
       else if (levelUpCelebrationActive || foodPose) requestedState = MeguRenderer.STATES.VERY_HAPPY;

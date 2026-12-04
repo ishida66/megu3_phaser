@@ -2,7 +2,8 @@
 Object.assign(Main.prototype, {
   initializePetInteractionInput() {
     this.input.on('pointerdown', pointer => {
-      if (this.gymActive || this.gymClosing) return;
+      if (GAME_ATTRIBUTES.inDaycare === true) return;
+      if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return;
       // The level-up reward sequence is modal: its close button is the only
       // accepted input until every queued reward has been dismissed.
       if (this.levelUpRewardState) return;
@@ -51,7 +52,9 @@ Object.assign(Main.prototype, {
       }
     });
     this.input.on('pointermove', pointer => {
-      if (this.gymActive || this.gymClosing) return;
+      if (this.daycareRoomActive && !this.daycareRoomClosing) { if (!this.medicineConfirmationObjects) this.trackPettingMovement(pointer); return; }
+      if (GAME_ATTRIBUTES.inDaycare === true) return;
+      if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return;
       if (this.isUnifiedMenuBlockingHomeInput() || this.friendHouseTransition) return;
       if (this.visitingHouse) {
         if (this.pettingActive) this.trackPettingMovement(pointer);
@@ -59,8 +62,8 @@ Object.assign(Main.prototype, {
       }
       if (this.bathMode) this.trackBathMovement(pointer); else this.trackPettingMovement(pointer);
     });
-    this.input.on('pointerup', () => { if (this.gymActive || this.gymClosing) return; if (this.messageBoardUi || this.levelUpRewardState) return; this.endPetting(); this.bathPointerDown = false; this.bathLastPointer = null; });
-    this.input.on('pointerupoutside', () => { if (this.gymActive || this.gymClosing) return; if (this.messageBoardUi || this.levelUpRewardState) return; this.endPetting(); this.bathPointerDown = false; this.bathLastPointer = null; });
+    this.input.on('pointerup', () => { if (this.daycareRoomActive) { this.endPetting(); return; } if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return; if (this.messageBoardUi || this.levelUpRewardState) return; this.endPetting(); this.bathPointerDown = false; this.bathLastPointer = null; });
+    this.input.on('pointerupoutside', () => { if (this.daycareRoomActive) { this.endPetting(); return; } if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return; if (this.messageBoardUi || this.levelUpRewardState) return; this.endPetting(); this.bathPointerDown = false; this.bathLastPointer = null; });
   },
   initializePickerScrollingInput() {
     this.input.on('wheel', (pointer, gameObjects, deltaX, deltaY) => {
@@ -136,7 +139,8 @@ this.input.on('pointerdown', p => {
 // A placed chalkboard opens its guestbook in normal room mode. It remains
 // draggable like other furniture only while the furniture editor is active.
 this.input.on('pointerdown', pointer => {
-  if (this.gymActive || this.gymClosing || this.editMode || this.isUnifiedMenuBlockingHomeInput() || this.visitingHouse || this.friendHouseTransition) return;
+      if (GAME_ATTRIBUTES.inDaycare === true) return;
+  if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing || this.editMode || this.isUnifiedMenuBlockingHomeInput() || this.visitingHouse || this.friendHouseTransition) return;
   const boardIndex = (GAME_ATTRIBUTES.furn || []).findIndex(object => object && this.getFurnitureDefinitionForObject(object)?.boardFlag === true);
   if (boardIndex < 0) return;
   const sprite = this.furnitureSprites && this.furnitureSprites[boardIndex];
@@ -148,7 +152,7 @@ this.input.on('pointerdown', pointer => {
   }
 });
 this.input.on('pointermove', p => {
-  if (this.gymActive || this.gymClosing) return;
+  if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return;
   const q = this.drag && p.isDown && this.editMode ? GAME_ATTRIBUTES.furn[this.editIdx] : null;
   if (q) {
     if (!this.drag.moved && Math.hypot(p.x - this.drag.startX, p.y - this.drag.startY) > 5) {

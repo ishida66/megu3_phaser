@@ -6,6 +6,47 @@ let meguGameBooted = false;
 async function startMeguGame() {
   if (meguGameBooted || !meguAuthUser) return;
   meguGameBooted = true;
+  // Load the separate classic-script surfing scene before constructing Phaser.
+  try {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'js/scenes/SurfMode.js';
+      script.onload = resolve; script.onerror = reject;
+      document.head.appendChild(script);
+    });
+  } catch (error) { console.error('[MEGU] SurfMode unavailable', error); }
+
+  // Load the shared classic-script picker before any scene is created.
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'js/ui/MeguStringPicker.js';
+    script.onload = resolve; script.onerror = reject;
+    document.head.appendChild(script);
+  });
+
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'js/systems/care/MeguRoomCommon.js';
+    script.onload = resolve; script.onerror = reject;
+    document.head.appendChild(script);
+  });
+
+  try {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'js/scenes/StudyRoom.js';
+      script.onload = resolve; script.onerror = reject;
+      document.head.appendChild(script);
+    });
+  } catch (error) { console.error('[MEGU] StudyRoom unavailable', error); }
+
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'js/scenes/DaycareRoom.js';
+    script.onload = resolve; script.onerror = reject;
+    document.head.appendChild(script);
+  });
+
   // Load the web font before Phaser measures or rasterizes text.
   try {
     await Promise.race([document.fonts.load('16px "Bebas Neue"'), new Promise(resolve => setTimeout(resolve, 4000))]);
@@ -27,7 +68,7 @@ async function startMeguGame() {
       clearBeforeRender: true,
       preserveDrawingBuffer: true
     },
-    scene: [Main, SumoMinigame, BallTossMinigame, JumpRopeMinigame, JockeyMinigame, AdventureIntroScene, AdventureMinigame, WalkMinigame, TakePhotoMode]
+    scene: [Main, SumoMinigame, BallTossMinigame, JumpRopeMinigame, JockeyMinigame, AdventureIntroScene, AdventureMinigame, WalkMinigame, TakePhotoMode, ...(window.SurfMode ? [window.SurfMode] : [])]
   });
   window.meguHitboxDebug?.attach(window.game);
   // Keep the game from spending CPU/GPU time rendering an unseen tab. Phaser's

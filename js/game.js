@@ -93,9 +93,9 @@ const ART = {
   transparentSelection: 'assets/objects/transparentselection@2x.png',
   meguVoiceSfx: Array.from({ length: 10 }, (_, i) => `assets/sound/sfx/SE_megu${i + 1}.wav`),
   foodSfx: 'assets/sound/sfx/SE_food.wav',
-  happySfx1: 'assets/sound/sfx/SE_happy1.wav',
-  happySfx2: 'assets/sound/sfx/SE_happy2.wav',
-  happySfx3: 'assets/sound/sfx/SE_happy3.wav',
+  happySfx1: 'assets/sound/sfx/SE_Happy1.wav',
+  happySfx2: 'assets/sound/sfx/SE_Happy2.wav',
+  happySfx3: 'assets/sound/sfx/SE_Happy3.wav',
   baseStats: 'assets/menus/base_stats@2x.png',
   visitBar: 'assets/menus/visit_bar@2x.png',
   visitBackButton: 'assets/menus/buttons/btn_back@2x.png',
@@ -235,7 +235,8 @@ class Main extends Phaser.Scene {
 
 
   update(time, delta) {
-    this.ensureStressAssignment();
+    this.flushItemRewards?.();
+    if (GAME_ATTRIBUTES.inDaycare !== true) this.ensureStressAssignment();
     // Charging Room suspends all home simulation, pet interactions, random
     // messages, movement and ambient updates while keeping its dedicated idle animation.
     if (this.chargingRoomActive || this.chargingRoomClosing) {
@@ -245,6 +246,16 @@ class Main extends Phaser.Scene {
     }
     if (this.gymActive || this.gymClosing) {
       this.updateGymMode(time, delta);
+      return;
+    }
+    if (this.studyRoomActive || this.studyRoomClosing) {
+      this.updateStudyRoom(time, delta);
+      return;
+    }
+    if (this.daycareRoomActive || this.daycareRoomClosing) { this.updateDaycareRoom(time, delta); return; }
+    this.syncDaycareHomeNotice();
+    if (this.isPetInDaycare()) {
+      this.updateHomeBackground(); this.cleanupHomeFurnitureSprites(); this.renderHomeFurniture();
       return;
     }
     this.updateVisitorHouseHost(time);

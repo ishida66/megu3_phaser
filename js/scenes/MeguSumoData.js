@@ -87,6 +87,23 @@ function getSumoCharacterStatRecord(characterId, shiny=false) {
   return record;
 }
 
+// Carry the active pet's progression forward, including unlocked stat caps.
+function carryMeguCompetitionProgress(oldId, oldShiny, newId, newShiny) {
+  const key = (id, shiny) => `${String(id || 'ID1').toUpperCase()}:${shiny ? 'shiny' : 'normal'}`;
+  const from = key(oldId, oldShiny), to = key(newId, newShiny);
+  if (from === to) return;
+  const record = getSumoCharacterStatRecord(oldId, oldShiny);
+  const unlocked = getCharacterStatCap('agility', oldId, oldShiny) === 120;
+  GAME_ATTRIBUTES.sumoCharacterStats[to] = { ...record, stats: {...record.stats}, training: {...record.training} };
+  GAME_ATTRIBUTES.raceWatermelonUnlocked ||= {};
+  GAME_ATTRIBUTES.raceWatermelonUnlocked[to] = unlocked;
+  GAME_ATTRIBUTES.raceClassWins ||= {};
+  GAME_ATTRIBUTES.raceClassWins[to] = [...new Set([
+    ...(GAME_ATTRIBUTES.raceClassWins[from] || []),
+    ...(GAME_ATTRIBUTES.raceClassWins[to] || [])
+  ])];
+}
+
 function sumoOpponentRankOptions(playerRank) {
   const max = SUMO_RANKS.length-1;
   return [

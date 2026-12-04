@@ -21,6 +21,7 @@ Object.assign(Main.prototype, {
       facingRight: Number(this.look) > 0
     };
     renderer.setDepth(50001, 50000.5);
+    renderer.setPosition(320, 386);
     renderer.playAnimation('walking', { frameDuration: 140 });
   },
 

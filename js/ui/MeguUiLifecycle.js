@@ -8,7 +8,7 @@ Object.assign(Main.prototype, {
         this.accessoryEditorOpen || this.foodOpen || this.fOpen ||
         this.bOpen || this.menuOpen || this.evolutionPickerObjects ||
         this.medicineConfirmationObjects || this.jukeboxMenuOpen ||
-        this.messageBoardUi || this.levelUpRewardState);
+        this.messageBoardUi || this.statsStringPickerObjects || this.levelUpRewardState);
     },
     syncMeguMenuVisibility() {
       const renderer = this.meguRenderer;
@@ -16,7 +16,8 @@ Object.assign(Main.prototype, {
       // The local player's MEGU remains present while visiting a friend's house;
       // only hide the home renderer during the fade transition itself. The host
       // has a separate renderer owned by the visitor-room lifecycle.
-      const homeVisible = !this.friendHouseTransition;
+      const homeVisible = !this.friendHouseTransition &&
+        (GAME_ATTRIBUTES.inDaycare !== true || this.daycareRoomReady);
       const layerVisible = homeVisible && !this.editMode &&
         !this.accessoryPickerOpen && !this.accessoryEditorOpen;
       renderer.setVisible(layerVisible);
@@ -26,6 +27,7 @@ Object.assign(Main.prototype, {
       renderer.setBodyVisible(layerVisible && !this.menuOpen && !this.bOpen &&
         !this.fOpen && !this.foodOpen && !this.footerMenuOpen);
       renderer.setEyesVisible(layerVisible && !this.menuOpen);
+      if (!layerVisible || !renderer.sprite?.visible) this.setHomeAccessoryVisibility(false);
     } ,
     destroyUiObjects(objects, { removeListeners = false, destroyInactive = false } = {}) {
       const uniqueObjects = Array.from(new Set(Array.isArray(objects) ? objects : []));

@@ -19,6 +19,11 @@ class TakePhotoMode extends Phaser.Scene {
     this.modeClosed = false;
     this._cameraCleanedUp = false;
     this.facingMode = 'user';
+    this.autoRotatePet = false;
+    this.petPhotoAngle = 0;
+    this.photoGravity = null;
+    this.photoOrientationListener = null;
+    this.orientationPending = false;
     const ua = navigator.userAgent || '';
     this.deviceStyle = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
       ? 'ios' : (/Android/i.test(ua) ? 'android' : 'desktop');
@@ -90,7 +95,7 @@ class TakePhotoMode extends Phaser.Scene {
     });
     this.input.on('pointerdown', pointer => { if (!this._pinch && !this._pinchSuppressed) this.forwardPointerDown(pointer); });
     this.input.on('pointermove', pointer => {
-      if (this.mainScene && this.mainScene.pettingActive) this.mainScene.trackPettingMovement(pointer);
+      if (this.mainScene && this.mainScene.pettingActive) this.mainScene.trackPettingMovement(this.photoPetPointer(pointer));
     });
     this.input.on('pointerup', () => { if (this.mainScene) this.mainScene.endPetting(); });
     this.input.on('pointerupoutside', () => { if (this.mainScene) this.mainScene.endPetting(); });
@@ -167,8 +172,21 @@ class TakePhotoMode extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(24).setInteractive({ useHandCursor: true });
     this.modePhoto.on('pointerdown', () => this.setCaptureMode('photo'));
     this.modeVideo.on('pointerdown', () => this.setCaptureMode('video'));
-    this.add.text(W - 30, 29, ios ? '⌄' : '⚙', { fontFamily: 'Arial, sans-serif', fontSize: '24px', color: '#ffffff' })
-      .setOrigin(0.5).setDepth(24);
+    this.rotationButton = this.cameraControl(W - 42, 29, 24, 'ROT', () => {},
+      { fill: 0x30343b, fontSize: 12, depth: 36 });
+    // Request permission from a native trusted release event, not Phaser's pointerdown.
+    const canvas = this.game.canvas;
+    const rotateOnRelease = event => {
+      const touch = event.changedTouches?.[0] || event;
+      const rect = canvas.getBoundingClientRect();
+      const x = (touch.clientX - rect.left) * this.scale.gameSize.width / rect.width;
+      const y = (touch.clientY - rect.top) * this.scale.gameSize.height / rect.height;
+      if (Math.abs(x - (W - 42)) <= 24 && Math.abs(y - 29) <= 24)
+        this.togglePhotoRotation();
+    };
+    const releaseEvent = window.PointerEvent ? 'pointerup' : 'touchend';
+    canvas.addEventListener(releaseEvent, rotateOnRelease);
+    this._cameraListeners.push([canvas, releaseEvent, rotateOnRelease]);
     this.createCameraControls();
     this.setCaptureMode('photo');
   }
@@ -338,8 +356,9 @@ class TakePhotoMode extends Phaser.Scene {
     if (uiOpen) return;
     // Camera-mode forwarded input must obey the same full feeding lock.
     if (main.foodSequenceActive || main.foodActionActive) return;
-    if (main.isPetHit(pointer)) {
-      main.beginPetting(pointer);
+    const petPointer = this.photoPetPointer(pointer);
+    if (main.isPetHit(petPointer)) {
+      main.beginPetting(petPointer);
       return;
     }
     if (main.pettingActive) main.endPetting();
@@ -662,6 +681,64 @@ class TakePhotoMode extends Phaser.Scene {
     this.statusText.setText('Switching camera…');
     await this.startCamera();
   }
+  async togglePhotoRotation() {
+    if (this.orientationPending || this.modeClosed || this.previewActive) return;
+    if (this.autoRotatePet) {
+      this.autoRotatePet = false;
+      this.petPhotoAngle = 0;
+      this.rotationButton.circle.setFillStyle(0x30343b, .95);
+      return;
+    }
+    const sensor = window.DeviceOrientationEvent;
+    this.orientationPending = true;
+    try {
+      let allowed = !!sensor;
+      if (allowed && !this.photoOrientationListener && typeof sensor.requestPermission === 'function') {
+        try { allowed = await sensor.requestPermission() === 'granted'; }
+        catch (error) { allowed = false; console.warn('[Photo ROT] Orientation permission:', error); }
+      }
+      if (this.modeClosed) return;
+      if (allowed && !this.photoOrientationListener) {
+        this.photoOrientationListener = event => {
+          if (!Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
+          const beta = event.beta * Math.PI / 180, gamma = event.gamma * Math.PI / 180;
+          this.photoGravity = { x: Math.cos(beta) * Math.sin(gamma), y: Math.sin(beta) };
+        };
+        window.addEventListener('deviceorientation', this.photoOrientationListener);
+        this._cameraListeners.push([window, 'deviceorientation', this.photoOrientationListener]);
+      }
+      this.autoRotatePet = true;
+      this.rotationButton.circle.setFillStyle(0x2a654d, .95);
+      if (!allowed) this.showCameraError('Sensor unavailable — using screen orientation');
+      else this.time.delayedCall(1500, () => {
+        if (this.autoRotatePet && !this.photoGravity && !this.modeClosed)
+          this.showCameraError('No sensor data — using screen orientation');
+      });
+    } finally { this.orientationPending = false; }
+  }
+  updatePhotoRotation() {
+    if (!this.autoRotatePet) { this.petPhotoAngle = 0; return; }
+    if (!this.photoGravity) {
+      // The browser already rotates its viewport with the screen. Keep MEGU upright
+      // in that viewport; locked physical orientation requires actual sensor data.
+      this.petPhotoAngle = 0;
+      return;
+    }
+    const a = (window.screen?.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
+    const { x, y } = this.photoGravity;
+    const sx = x * Math.cos(a) + y * Math.sin(a);
+    const sy = -x * Math.sin(a) + y * Math.cos(a);
+    if (Math.hypot(sx, sy) < .35) return; // Flat phone: retain last reliable orientation.
+    const sideways = Math.abs(sx) > Math.abs(sy) * (this.petPhotoAngle ? 0.85 : 1.3);
+    this.petPhotoAngle = sideways ? -Math.sign(sx) * Math.PI / 2 : 0;
+  }
+  photoPetPointer(pointer) {
+    const pet = this.mainScene?.pet, a = this.petPhotoAngle;
+    if (!pet || !a) return pointer;
+    const dx = pointer.x - pet.x, dy = pointer.y - pet.y;
+    return { x: pet.x + dx * Math.cos(a) + dy * Math.sin(a),
+      y: pet.y - dx * Math.sin(a) + dy * Math.cos(a), isDown: pointer.isDown };
+  }
   drawSprite(ctx, sprite) {
     if (!sprite || !sprite.active || !sprite.visible || !sprite.frame) return;
     const frame = sprite.frame;
@@ -700,8 +777,15 @@ class TakePhotoMode extends Phaser.Scene {
       ctx.drawImage(video, (video.videoWidth - sw) / 2, (video.videoHeight - sh) / 2, sw, sh, 0, 0, W, CANVAS_H);
       ctx.restore();
     }
+    this.updatePhotoRotation();
     const main = this.mainScene;
     if (main && main.characterSprite && main.characterSprite.visible) {
+      ctx.save();
+      if (main.pet && this.petPhotoAngle) {
+        ctx.translate(main.pet.x, main.pet.y);
+        ctx.rotate(this.petPhotoAngle);
+        ctx.translate(-main.pet.x, -main.pet.y);
+      }
       if (main.pet) {
         ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.15)';
         ctx.beginPath(); ctx.ellipse(main.pet.x, main.pet.y, 46, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
@@ -715,6 +799,7 @@ class TakePhotoMode extends Phaser.Scene {
       (main.children && main.children.list ? main.children.list : []).forEach(child => {
         if (child && child.active && child.texture && /^heart-[sml]$/.test(child.texture.key || '')) this.drawSprite(ctx, child);
       });
+      ctx.restore();
     }
     if (this.cameraTexture) this.cameraTexture.refresh();
   }

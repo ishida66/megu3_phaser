@@ -59,7 +59,7 @@ class AdventureIntroScene extends Phaser.Scene {
     try { if (main && main.bgmSound && main.bgmSound.isPlaying) main.bgmSound.stop(); } catch (e) {}
     if (this.scene.isActive('default')) this.scene.pause('default');
     if (this.cache.audio.exists('ad-intro-stroll-bgm')) {
-      this.introBgm = this.sound.add('ad-intro-stroll-bgm', { loop: true });
+      this.introBgm = this.sound.add('ad-intro-stroll-bgm', { loop: true, volume: Number(main?.musicVolume ?? 0) });
       this.introBgm.play();
     } else {
       console.warn('[Adventure intro] Stroll BGM was not loaded.');

@@ -100,9 +100,9 @@ class SumoMinigame extends Phaser.Scene {
     };
     this.sumoBox=sumoBox; this.sumoPlate=sumoPlate;
     // Keep the top of the dohyo unobstructed; retain the exit control below the top HUD.
-    const quitCfg = sumoBox('quit',590,590,92,76);
+    const quitCfg = sumoBox('quit',590,42,92,76);
     this.quitButton = add(this.add.image(quitCfg.x+quitCfg.width/2,quitCfg.y+quitCfg.height/2,'sumo-close').setDisplaySize(quitCfg.width,quitCfg.height).setDepth(10));
-    const quitHit = add(MeguMenuLayouts.zone(this,'sumo','quit',{x:544,y:552,width:92,height:76}).setDepth(11).setInteractive({useHandCursor:true}));
+    const quitHit = add(MeguMenuLayouts.zone(this,'sumo','quit',{x:544,y:4,width:92,height:76}).setDepth(11).setInteractive({useHandCursor:true}));
     quitHit.on('pointerdown', () => this.quit());
     this.mainScene = this.scene.get('default');
     const localizedCharacterName = (id, fallback) => {
@@ -1095,7 +1095,7 @@ class SumoMinigame extends Phaser.Scene {
       if (this.isDaiYokozunaChallenge) {
         victoryGold = 100000;
         const wonGoldenTicket = Phaser.Math.Between(1,10)===1;
-        if (wonGoldenTicket) GAME_ATTRIBUTES.goldenFlightTicket = Math.max(0,Math.trunc(Number(GAME_ATTRIBUTES.goldenFlightTicket)||0))+1;
+        if (wonGoldenTicket) awardConsumableItem("goldenFlightTicket", 1, this.mainScene);
         specialRewardMessage = wonGoldenTicket ? 'GOLDEN FLIGHT TICKET WON!' : 'NO GOLDEN FLIGHT TICKET (10% CHANCE)';
       } else {
         const rankProgress = this.opponentRankIndex / Math.max(1,SUMO_RANKS.length-1);

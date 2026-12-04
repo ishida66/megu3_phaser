@@ -168,11 +168,13 @@ Object.assign(Main.prototype, {
       foodState.audio = null;
     }
   },
-  updateFriendPets(time) {
-    if (this.stressCelebrationActive || this.visitingHouse || this.accessoryPickerOpen || this.accessoryEditorOpen || !this.friendPets || !this.friendPets.length) return;
-    this.friendPets.forEach((friend,index)=>{
+  updateFriendPets(time, daycareGuest = null) {
+    if (this.stressCelebrationActive || this.visitingHouse || this.accessoryPickerOpen || this.accessoryEditorOpen) return;
+    const pets = daycareGuest ? [daycareGuest] : (this.friendPets || []);
+    pets.forEach((friend,index)=>{
       const renderer=friend.renderer;
       if (!renderer || renderer.destroyed || !friend.sprite || !friend.sprite.active) return;
+      const bounds = daycareGuest ? this.daycareRoomBounds(friend.sprite) : {left:45,right:595,top:455,bottom:630};
       if (friend.food && friend.food.phase==='eating') {
         if (time>=friend.foodUntil) { this.stopFriendEatingSound(friend.food); friend.food.phase='done'; friend.food=null; }
       }
@@ -186,8 +188,8 @@ Object.assign(Main.prototype, {
         // target pull it away while the player is rubbing it.
         friend.targetX=friend.x;friend.targetY=friend.y;
       } else if (!friend.food && Math.random()<0.002) {
-        friend.targetX=Phaser.Math.Clamp(friend.x+Phaser.Math.Between(-65,65),45,595);
-        friend.targetY=Phaser.Math.Clamp(friend.y+Phaser.Math.Between(-25,25),455,630);
+        friend.targetX=Phaser.Math.Clamp(friend.x+Phaser.Math.Between(-65,65),bounds.left,bounds.right);
+        friend.targetY=Phaser.Math.Clamp(friend.y+Phaser.Math.Between(-25,25),bounds.top,bounds.bottom);
       }
       const dx=friend.targetX-friend.x,dy=friend.targetY-friend.y,d=Math.hypot(dx,dy);
       const moving=d>2 && (!friend.food || friend.food.phase==='approach');
@@ -204,7 +206,7 @@ Object.assign(Main.prototype, {
         this.playFriendEatingSound(friend, friend.food);
       }
 
-      const baseDepth=4+(friend.y-400)*0.01;
+      const baseDepth=(daycareGuest ? 50001 : 4)+(friend.y-400)*0.01;
       if(positionChanged)renderer.setPosition(friend.x,friend.y);
       renderer.setFlipX(friend.look>0);
       renderer.setDepth(baseDepth);
@@ -226,7 +228,7 @@ Object.assign(Main.prototype, {
       }
       // Renderer owns the eye overlay/blink and shadow; accessories remain a
       // separate layer above the complete character renderer.
-      this.syncAccessoryForSprite(this, friend.sprite, `friendAccessory_${friend.userId}`, baseDepth + 0.003, friend.accessories || []);
+      if (!daycareGuest) this.syncAccessoryForSprite(this, friend.sprite, `friendAccessory_${friend.userId}`, baseDepth + 0.003, friend.accessories || []);
     });
   },
   beginFriendPetting(pointer, friend) {
@@ -284,7 +286,7 @@ Object.assign(Main.prototype, {
     }
     const heartKey=Math.random()<.6?'heart-s':(Math.random()<.75?'heart-m':'heart-l');
     if(this.textures.exists(heartKey)){
-      const heart=this.add.image(friend.x,friend.y-100,heartKey).setOrigin(.5).setScale(.5).setDepth(8);
+      const heart=this.add.image(friend.x,friend.y-100,heartKey).setOrigin(.5).setScale(.5).setDepth(friend.isDaycareGuest ? 50008 : 8);
       this.tweens.add({targets:heart,y:friend.y-170,alpha:0,duration:900,onComplete:()=>heart.destroy()});
     }
   }

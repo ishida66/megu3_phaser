@@ -374,6 +374,7 @@ Object.assign(Main.prototype, {
       if (this.characterCompleteSound) this.playMenuSound(this.characterCompleteSound, this.sfxVolume);
   
       this.recordMeguIdHistory(currentDef && currentDef.id, nextId);
+      carryMeguCompetitionProgress(GAME_ATTRIBUTES.petId, GAME_ATTRIBUTES.shiny === true, nextId, false);
       GAME_ATTRIBUTES.petId = nextId;
       GAME_ATTRIBUTES.shiny = false;
       this.applyCurrentMeguWeightBounds();

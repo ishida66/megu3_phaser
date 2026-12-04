@@ -188,7 +188,7 @@ Object.assign(Main.prototype, {
           totalLevelUpGold += Math.max(0, Math.trunc(Number(this.levelUpGoldByLevel && this.levelUpGoldByLevel.get(attainedLevel)) || 0));
         }
         if (totalLevelUpGold > 0) {
-          this.changeGold(totalLevelUpGold);
+          this.changeGold(totalLevelUpGold, false);
           levelUpRewards.push({ type: 'gold', message: `you earned ${totalLevelUpGold.toLocaleString('en-US')} of gold as level up reward.` });
         }
   
@@ -223,7 +223,7 @@ Object.assign(Main.prototype, {
           const name = record.name || `House ${id}`;
           levelUpRewards.push({ type: 'house', item: BG.find(entry => String(entry.id) === id) || { id, path: `assets/background/ID${id}@2x.png`, key: `room-background-${id}`, name }, message: `you unlocked ${name}.` });
         });
-        if (levelUpRewards.length) this.showLevelUpRewardSequence(levelUpRewards);
+        if (levelUpRewards.length) this.queueItemRewards(levelUpRewards.map(reward => ({renderedReward: reward})));
         const levelUpBadge = this.add.image(this.pet.x, this.pet.y - 175, 'level-up-image')
           .setOrigin(0.5).setScale(0.5).setDepth(50);
         // Rise into position, remain fully visible for two seconds, then fade out.
@@ -267,10 +267,9 @@ Object.assign(Main.prototype, {
       // Max satiety scales with the active MEGU's size and hunger stat, plus level squared.
       const maxSatiety = Math.round(characterSize * 100 + Math.pow(currentLevel, 2) * hungry / 8);
       GAME_ATTRIBUTES.max_satiety = maxSatiety;
-      if (GAME_ATTRIBUTES_IS_NEW_PLAYER || GAME_ATTRIBUTES.initialSatietyPending === true) {
+      if (GAME_ATTRIBUTES_IS_NEW_PLAYER) {
         GAME_ATTRIBUTES.satiety = Math.round(maxSatiety * 0.5);
         GAME_ATTRIBUTES_IS_NEW_PLAYER = false;
-        delete GAME_ATTRIBUTES.initialSatietyPending;
         persistGameAttributes();
       } else {
         GAME_ATTRIBUTES.satiety = Math.round(Phaser.Math.Clamp(Number(GAME_ATTRIBUTES.satiety) || 0, 0, maxSatiety));
@@ -521,6 +520,10 @@ Object.assign(Main.prototype, {
       if (!GAME_ATTRIBUTES.birthday) GAME_ATTRIBUTES.birthday = localCalendarDay();
       const recordAccess = () => {
         const now = Date.now();
+        if (GAME_ATTRIBUTES.inDaycare === true) {
+          GAME_ATTRIBUTES.lastAccessed = GAME_ATTRIBUTES.cleanLastUpdatedAt = GAME_ATTRIBUTES.hygieneLastUpdatedAt = new Date(now).toISOString();
+          persistGameAttributes(); return;
+        }
         const previous = Date.parse(GAME_ATTRIBUTES.lastAccessed || '');
         if (Number.isFinite(previous) && previous > 0 && now > previous) {
           const elapsedMs = now - previous;
@@ -562,6 +565,7 @@ Object.assign(Main.prototype, {
         this.updateGameAttributeDisplay();
       };
       const checkDailyCharge = () => {
+        if (GAME_ATTRIBUTES.inDaycare === true) return;
         // Do not award against the temporary local attributes while Supabase
         // is still loading the authenticated player's cloud save.
         if (typeof meguCloudReady !== 'undefined' && !meguCloudReady) return;
@@ -588,6 +592,7 @@ Object.assign(Main.prototype, {
         persistGameAttributes();
       };
       const checkMyboomRotation = () => {
+        if (GAME_ATTRIBUTES.inDaycare === true) return;
         const now = Date.now();
         const options = this.statsStringOptions && this.statsStringOptions.myboom || [];
         if (!options.length) return;
@@ -615,6 +620,7 @@ Object.assign(Main.prototype, {
         this.updateGameAttributeDisplay();
       };
       const checkHobbyRotation = () => {
+        if (GAME_ATTRIBUTES.inDaycare === true) return;
         const now = Date.now();
         const options = this.statsStringOptions && this.statsStringOptions.hobbies || [];
         if (!Number.isFinite(Number(GAME_ATTRIBUTES.hobbyNextChangeAt)) || Number(GAME_ATTRIBUTES.hobbyNextChangeAt) <= 0) {
@@ -723,7 +729,7 @@ Object.assign(Main.prototype, {
         updateBaseStatsPageDots();
         this.baseStatsSwipeStart = null;
         this.input.on('pointerdown', pointer => {
-          if (this.chargingRoomActive || this.chargingRoomClosing || this.gymActive || this.gymClosing || this.messageBoardUi || this.visitingHouse || this.friendHouseTransition) { this.baseStatsSwipeStart = null; return; }
+          if (GAME_ATTRIBUTES.inDaycare === true || this.chargingRoomActive || this.chargingRoomClosing || this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing || this.messageBoardUi || this.visitingHouse || this.friendHouseTransition) { this.baseStatsSwipeStart = null; return; }
           if (pointer.y >= 644 && pointer.y <= 844 && !this.footerMenuOpen && !this.editMode) {
             this.baseStatsSwipeStart = { x: pointer.x, y: pointer.y, id: pointer.id };
           } else {
@@ -731,7 +737,7 @@ Object.assign(Main.prototype, {
           }
         });
         this.input.on('pointerup', pointer => {
-          if (this.chargingRoomActive || this.chargingRoomClosing || this.gymActive || this.gymClosing || this.messageBoardUi || this.visitingHouse || this.friendHouseTransition) { this.baseStatsSwipeStart = null; return; }
+          if (GAME_ATTRIBUTES.inDaycare === true || this.chargingRoomActive || this.chargingRoomClosing || this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing || this.messageBoardUi || this.visitingHouse || this.friendHouseTransition) { this.baseStatsSwipeStart = null; return; }
           const start = this.baseStatsSwipeStart;
           this.baseStatsSwipeStart = null;
           if (!start || (start.id !== undefined && pointer.id !== undefined && start.id !== pointer.id)) return;

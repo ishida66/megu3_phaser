@@ -165,78 +165,26 @@ Object.assign(Main.prototype, {
         console.error(`[MEGU] Cannot open the ${titleText} picker: no options were loaded from application.${listKey} in the corresponding assets/texts JSON file.`);
         return;
       }
-      const objects = this.statsStringPickerObjects = [];
-      const add = object => { objects.push(object); return object; };
-      const addText = (x, y, text, style = {}) => add(this.add.text(x, y, text, {
-        fontFamily: 'Arial, sans-serif', fontSize: '20px', color: '#FFFFFF',
-        align: 'center', wordWrap: { width: 440 }, ...style
-      }).setOrigin(0.5).setDepth(82));
-      add(this.add.rectangle(320, 475, 640, 950, 0x000000, 0.58).setDepth(80).setInteractive());
-      add(this.add.rectangle(320, 475, 520, 520, 0x26334b, 0.98).setStrokeStyle(3, 0xffffff, 1).setDepth(81));
-      addText(320, 235, titleText, { fontSize: '27px', color: '#FFF600', stroke: '#806F5A', strokeThickness: 5 });
-      const closeBg = add(this.add.rectangle(548, 235, 38, 38, 0x7a3940, 1).setStrokeStyle(2, 0xffffff).setDepth(82).setInteractive({ useHandCursor: true }));
-      addText(548, 234, '×', { fontSize: '28px' });
-      closeBg.on('pointerdown', () => this.closeStatsStringPicker());
-      let selected = isHonorPicker
+      const selected = isHonorPicker
         ? Math.max(0, optionIndices.indexOf(Math.trunc(Number(GAME_ATTRIBUTES[attribute]) || 0)))
         : Math.max(0, options.indexOf(String(GAME_ATTRIBUTES[attribute] || '')));
-      let first = Math.max(0, Math.min(selected - 2, Math.max(0, options.length - 6)));
-      const rowObjects = [];
-      const visibleCount = 6;
-      const rowTop = 285;
-      const rowHeight = 48;
-      const renderRows = () => {
-        rowObjects.splice(0).forEach(item => item.destroy());
-        for (let i = 0; i < visibleCount; i++) {
-          const index = first + i;
-          if (index >= options.length) break;
-          const y = rowTop + i * rowHeight;
-          const bg = this.add.rectangle(320, y, 460, 42, index === selected ? 0x557c9f : 0x3b4960, 1)
-            .setStrokeStyle(index === selected ? 2 : 1, index === selected ? 0xfff600 : 0x8793a5, 1)
-            .setDepth(82).setInteractive({ useHandCursor: true });
-          const label = this.add.text(320, y, options[index], {
-            fontFamily: 'Arial, sans-serif', fontSize: '17px', color: '#FFFFFF',
-            align: 'center', wordWrap: { width: 430 }
-          }).setOrigin(0.5).setDepth(83);
-          bg.on('pointerdown', () => { selected = index; renderRows(); });
-          rowObjects.push(bg, label);
+      const titles = { hobbies:'Hobby', myboom:'My Boom', ikigai:'Satisfaction', honor:'Honor' };
+      this.statsStringPickerObjects = [true];
+      this.statsStringPickerScope = MeguStringPicker.open(this, {
+        title: `Select ${titles[listKey] || titleText}`, entries: options.map(label => ({label})), selected,
+        onBack: () => this.closeStatsStringPicker(),
+        onConfirm: index => {
+          if (index < 0 || index >= options.length) return;
+          GAME_ATTRIBUTES[attribute] = isHonorPicker ? optionIndices[index] : options[index];
+          persistGameAttributes(); this.refreshBaseStatsValues(); this.updateGameAttributeDisplay();
+          this.closeStatsStringPicker();
         }
-      };
-      renderRows();
-      const up = add(this.add.rectangle(85, 590, 54, 34, 0x52647b, 1).setStrokeStyle(1, 0xffffff).setDepth(82).setInteractive({ useHandCursor: true }));
-      addText(85, 590, '▲', { fontSize: '18px' });
-      const down = add(this.add.rectangle(555, 590, 54, 34, 0x52647b, 1).setStrokeStyle(1, 0xffffff).setDepth(82).setInteractive({ useHandCursor: true }));
-      addText(555, 590, '▼', { fontSize: '18px' });
-      up.on('pointerdown', () => { first = Math.max(0, first - 1); renderRows(); });
-      down.on('pointerdown', () => { first = Math.min(Math.max(0, options.length - visibleCount), first + 1); renderRows(); });
-      const cancel = add(this.add.rectangle(205, 680, 150, 54, 0x6b5555, 1).setStrokeStyle(2, 0xffffff).setDepth(82).setInteractive({ useHandCursor: true }));
-      addText(205, 680, 'Cancel', { fontSize: '20px' });
-      const confirm = add(this.add.rectangle(435, 680, 190, 54, 0x47784f, 1).setStrokeStyle(2, 0xffffff).setDepth(82).setInteractive({ useHandCursor: true }));
-      addText(435, 680, 'Confirm', { fontSize: '20px' });
-      cancel.on('pointerdown', () => this.closeStatsStringPicker());
-      confirm.on('pointerdown', () => {
-        GAME_ATTRIBUTES[attribute] = isHonorPicker ? optionIndices[selected] : options[selected];
-        persistGameAttributes();
-        this.refreshBaseStatsValues();
-        this.updateGameAttributeDisplay();
-        this.closeStatsStringPicker();
       });
-      this.statsStringPickerRowObjects = rowObjects;
-      this.statsStringPickerWheelHandler = (pointer, gameObjects, deltaX, deltaY) => {
-        if (pointer.x < 70 || pointer.x > 570 || pointer.y < 275 || pointer.y > 575) return;
-        first = Phaser.Math.Clamp(first + (deltaY > 0 ? 1 : -1), 0, Math.max(0, options.length - visibleCount));
-        renderRows();
-      };
-      this.input.on('wheel', this.statsStringPickerWheelHandler);
     },
     closeStatsStringPicker() {
-      if (this.statsStringPickerWheelHandler) this.input.off('wheel', this.statsStringPickerWheelHandler);
-      this.statsStringPickerWheelHandler = null;
-      const rowObjects = this.statsStringPickerRowObjects ? this.statsStringPickerRowObjects.splice(0) : [];
-      const pickerObjects = this.statsStringPickerObjects ? this.statsStringPickerObjects.splice(0) : [];
-      this.destroyUiObjects([...rowObjects, ...pickerObjects]);
+      this.statsStringPickerScope?.destroy();
+      this.statsStringPickerScope = null;
       this.statsStringPickerObjects = null;
-      this.statsStringPickerRowObjects = null;
     },
     currentGameAttributeSnapshot() {
       const activeDef = this.characterDefs && this.characterDefs[getCharacterIndex(this.characterDefs)];
