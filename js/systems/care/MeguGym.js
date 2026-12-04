@@ -134,6 +134,17 @@ Object.assign(Main.prototype, {
     const camera = this.cameras.main;
     const buildGym = () => {
       if (!this.gymActive) return;
+      // Use the shared BGM slot so the general volume/mute controls apply.
+      if (this.cache.audio.exists('megu-gym-bgm')) {
+        const previous = this.bgmSound;
+        this.jukeboxPlaybackRequestId = (this.jukeboxPlaybackRequestId || 0) + 1;
+        this.gymHomeBgm = previous;
+        const gymBgm = this.sound.add('megu-gym-bgm', { loop: true, volume: this.musicVolume });
+        previous?.stop();
+        this.gymBgm = gymBgm;
+        this.bgmSound = gymBgm;
+        gymBgm.play();
+      }
       const add = MeguRoomCommon.track(this.gymObjects);
 
       // Match Charging Room: cover only the 640x640 play area. The original
@@ -213,6 +224,8 @@ Object.assign(Main.prototype, {
       camera.fadeOut(250, 0, 0, 0);
     };
     // Load both Gym-only training props on entry; remove them on exit.
+    const needGymBgm = !this.cache.audio.exists('megu-gym-bgm');
+    if (needGymBgm) this.load.audio('megu-gym-bgm', 'assets/sound/bgm/watson_lost_frogman.mp3');
     const needBalance = !this.textures.exists('megu-balance-ball');
     const needPunch = !this.textures.exists('megu-gym-punching-bag');
     const needPunchSound = !this.cache.audio.exists('sumo-sfx-beat');
@@ -223,7 +236,7 @@ Object.assign(Main.prototype, {
     if (needPunchSound) this.load.audio('sumo-sfx-beat', 'assets/sound/sfx/SE_beat.wav');
     if (needTreadmill) this.load.image('megu-gym-treadmill', 'assets/minigame/treadmill@2x.png');
     if (needTrampoline) this.load.image('megu-gym-trampoline', 'assets/minigame/trampouline@2x.png');
-    if (needBalance || needPunch || needPunchSound || needTreadmill || needTrampoline) {
+    if (needGymBgm || needBalance || needPunch || needPunchSound || needTreadmill || needTrampoline) {
       this.load.once('complete', enterGym);
       this.load.start();
     } else enterGym();
@@ -298,6 +311,17 @@ Object.assign(Main.prototype, {
     this.stopMeguPunchingBag();
     const camera = this.cameras.main;
     camera.once('camerafadeoutcomplete', () => {
+      if (this.gymBgm) {
+        this.gymBgm.stop();
+        this.gymBgm.destroy();
+        this.gymBgm = null;
+        this.bgmSound = this.gymHomeBgm || this.defaultBgmSound;
+        this.gymHomeBgm = null;
+        if (this.bgmSound) {
+          this.bgmSound.setVolume(this.musicVolume);
+          if (!this.bgmSound.isPlaying) this.bgmSound.play({ loop: true, volume: this.musicVolume });
+        }
+      }
       MeguRoomCommon.destroy(this.gymObjects);
       this.gymObjects = [];
       // Release the Gym-only ball texture after its sprite has been destroyed.
