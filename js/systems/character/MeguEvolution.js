@@ -379,13 +379,14 @@ Object.assign(Main.prototype, {
         return true;
       });
   },
-  // Natural charges (daily login, tester rewards) are the only charges that
-  // can reach level 4 and trigger evolution. Medicine uses addMedicineCharge.
+  // Natural charges (daily login, tester rewards) accumulate up to 999 when
+  // evolution is blocked. When evolution is enabled, 4+ charges trigger evolution.
   addEvolutionCharge(amount = 1) {
     const allowEvolution = GAME_ATTRIBUTES.allowEvolution !== false;
     const increment = Math.max(0, Math.trunc(Number(amount) || 0));
-    const previousCharge = Phaser.Math.Clamp(Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0), 0, 4);
-    GAME_ATTRIBUTES.charge = Math.min(4, previousCharge + increment);
+    const maxCharge = 999;
+    const previousCharge = Phaser.Math.Clamp(Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0), 0, maxCharge);
+    GAME_ATTRIBUTES.charge = Math.min(maxCharge, previousCharge + increment);
     const chargeIncrease = GAME_ATTRIBUTES.charge - previousCharge;
 
     // Every successful charge increase plays the animation exactly once.
@@ -394,7 +395,9 @@ Object.assign(Main.prototype, {
     }
 
     if (GAME_ATTRIBUTES.charge >= 4 && !allowEvolution) {
-      this.showMedicineNotice('MEGU fully charge');
+      this.showMedicineNotice(GAME_ATTRIBUTES.charge >= maxCharge
+        ? 'MEGU charge is at max (999)'
+        : 'MEGU fully charge');
     }
 
     if (allowEvolution && GAME_ATTRIBUTES.charge >= 4 && !this.pendingFullChargeEvolution) {
@@ -410,7 +413,7 @@ Object.assign(Main.prototype, {
         } else if (candidates.length > 1) {
           this.openEvolutionPicker(candidates, { natural: true });
         } else {
-          console.warn(`[MEGU] No valid evolution target is defined for character ${currentId}; charge remains at 4.`);
+          console.warn(`[MEGU] No valid evolution target is defined for character ${currentId}; charge remains at ${GAME_ATTRIBUTES.charge}.`);
         }
         this.updateGameAttributeDisplay();
       };
@@ -425,13 +428,16 @@ Object.assign(Main.prototype, {
     }
     this.updateGameAttributeDisplay();
   },
-  // Voltamin and Voltamin-Lite have a separate non-evolving charge path.
-  // Both are capped at 3 charges (99 W), even if natural charging can reach 4.
+  // Voltamin and Voltamin-Lite can now accumulate past 3 charges up to 999.
+  // Below 3, Voltamin fills to 3; at/above 3, it adds increment up to 999.
   addMedicineCharge(amount = 1, fill = false) {
-    const previous = Phaser.Math.Clamp(Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0), 0, 4);
-    if (previous >= 3) return false;
-    const increment = Math.max(0, Math.trunc(Number(amount) || 0));
-    const next = fill ? 3 : Math.min(3, previous + increment);
+    const maxCharge = 999;
+    const previous = Phaser.Math.Clamp(Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0), 0, maxCharge);
+    if (previous >= maxCharge) return false;
+    const increment = Math.max(1, Math.trunc(Number(amount) || 0));
+    const next = fill
+      ? (previous < 3 ? 3 : Math.min(maxCharge, previous + increment))
+      : Math.min(maxCharge, previous + increment);
     if (next <= previous) return false;
     GAME_ATTRIBUTES.charge = next;
     if (this.scene && this.scene.isActive()) this.playDailyChargeAnimation();
@@ -649,15 +655,18 @@ Object.assign(Main.prototype, {
         return 'Elixir restored MEGU';
       },
       voltamin: () => {
-        // Charge level 3 is the maximum electricity display (99 W); level 4
-        // is reserved for the evolution trigger and must not be granted here.
-        this.addMedicineCharge(0, true);
-        return 'Voltamin restored electricity';
+        const wasOver = Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0) >= 3;
+        this.addMedicineCharge(3, true);
+        return wasOver
+          ? 'Voltamin added charges above 99 W limit'
+          : 'Voltamin restored electricity';
       },
       voltaminLite: () => {
-        // Voltamin-Lite may fill the meter, but medicine must never evolve MEGU.
+        const wasOver = Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0) >= 3;
         this.addMedicineCharge(1);
-        return 'Voltamin-Lite added one charge';
+        return wasOver
+          ? 'Voltamin-Lite added one charge above 99 W limit'
+          : 'Voltamin-Lite added one charge';
       },
     };
     const key = String(itemKey || '');
@@ -680,8 +689,8 @@ Object.assign(Main.prototype, {
       }
     }
     if ((key === 'voltamin' || key === 'voltaminLite') &&
-        Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0) >= 3) {
-      this.showMedicineNotice('Item was not used. Charge is already full.');
+        Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0) >= 999) {
+      this.showMedicineNotice('Item was not used. Charge is already at max (999).');
       return false;
     }
     const message = effects[key]();
@@ -904,10 +913,12 @@ openMedicineConfirmation(itemKey, custom = null) {
       // The shared medium message artwork is 470x330 at its intended canvas size.
       panel.setDisplaySize(470, 330);
       const top = cy - 165;
+      const currentCharge = Phaser.Math.Clamp(Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0), 0, 999);
+      const overLimitWarning = currentCharge >= 3 ? '\nWarning: already above 99 W (3 charges).' : '';
       const medicines = {
         elixir: { name: 'Elixir', icon: 'elixir-confirm-icon', description: 'Restore health and satiety to max.' },
-        voltamin: { name: 'Voltamin', icon: 'voltamin-confirm-icon', description: 'Restore electricity to 99 W (3 charges).' },
-        voltaminLite: { name: 'Voltamin-Lite', icon: 'voltamin-lite-confirm-icon', description: 'Add one charge, up to 99 W (3 charges).' }
+        voltamin: { name: 'Voltamin', icon: 'voltamin-confirm-icon', description: `Restore electricity to 99 W (3 charges), or +3 above 99 W.${overLimitWarning}` },
+        voltaminLite: { name: 'Voltamin-Lite', icon: 'voltamin-lite-confirm-icon', description: `Add one charge (max 999).${overLimitWarning}` }
       };
       const medicine = custom || medicines[itemKey];
       if (!medicine) return;
@@ -957,23 +968,27 @@ checkDailyCharge() {
         // is still loading the authenticated player's cloud save.
         if (typeof meguCloudReady !== 'undefined' && !meguCloudReady) return;
         const now = new Date();
-        // One charge per local calendar day, beginning with the first login.
-        // Disabling evolution must not block ordinary daily charging below 3.
-        // At 3, hold the reward until evolution is enabled, rather than
-        // consuming the day or awarding the evolution-triggering fourth charge.
+        // One charge per local calendar day. When evolution is blocked, daily
+        // charges continue accumulating up to 999 for future currency use.
         const today = localCalendarDay(now);
         if (GAME_ATTRIBUTES.lastDailyChargeDay === today) return;
-        const currentCharge = Phaser.Math.Clamp(Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0), 0, 4);
-        if (GAME_ATTRIBUTES.allowEvolution === false && currentCharge >= 3) return;
-        // At three charges, the natural daily reward MUST reach four and
-        // start evolution. Only an already pending fourth charge blocks a
-        // second daily award.
+        const maxCharge = 999;
+        const currentCharge = Phaser.Math.Clamp(Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0), 0, maxCharge);
+        if (GAME_ATTRIBUTES.allowEvolution === false) {
+          if (currentCharge >= maxCharge) return;
+          this.addEvolutionCharge(1);
+          GAME_ATTRIBUTES.lastDailyChargeDay = today;
+          persistGameAttributes();
+          return;
+        }
+        // Evolution is enabled: if 4+ charges are already stored, trigger/resume
+        // evolution instead of claiming another daily charge.
         if (currentCharge >= 4) {
           this.addEvolutionCharge(0); // Resume an interrupted evolution.
           return;
         }
         // Award first, then mark the day as claimed. Medicine has its own
-        // capped path and must never be used for this daily reward.
+        // path and must never be used for this daily reward.
         this.addEvolutionCharge(1);
         GAME_ATTRIBUTES.lastDailyChargeDay = today;
         persistGameAttributes();

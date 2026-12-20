@@ -119,8 +119,7 @@ function loadGameAttributes() {
     attributes.max_health = 1000;
     attributes.health = Math.round(Phaser.Math.Clamp(Number(attributes.health), 0, 1000));
     attributes.level = Number.isFinite(Number(attributes.level)) ? Number(attributes.level) : 1;
-    attributes.charge = Number.isFinite(Number(attributes.charge)) ? Phaser.Math.Clamp(Math.trunc(Number(attributes.charge)), 0, 4) : 0;
-    attributes.allowEvolution = attributes.allowEvolution !== false;
+    attributes.charge = Number.isFinite(Number(attributes.charge)) ? Phaser.Math.Clamp(Math.trunc(Number(attributes.charge)), 0, 1003) : 0;    attributes.allowEvolution = attributes.allowEvolution !== false;
     attributes.lastDailyChargeDay = /^\d{4}-\d{2}-\d{2}$/.test(String(attributes.lastDailyChargeDay || '')) ? String(attributes.lastDailyChargeDay) : '';
     attributes.petId = String(attributes.petId || 'ID1');
     // Track forms encountered from this save onward. Older saves cannot reveal

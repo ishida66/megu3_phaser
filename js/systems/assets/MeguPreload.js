@@ -169,6 +169,8 @@ Object.assign(Main.prototype, {
     this.load.image('menu-megu-potions', 'assets/menus/menu_megu_potions@2x.png');
     this.load.image('menu-store', ART.menuStore);
     this.load.image('charging-room-background', 'assets/menus/charging_room@2x.png');
+    this.load.image('evolution-block-icon', 'assets/menus/buttons/evolution_block.png');
+    this.load.image('evolution-enable-icon', 'assets/menus/buttons/evolution_enable.png');
     this.load.image('gym-background', 'assets/gym/gym@2x.png');
     this.load.image('megu-gym-barbell', 'assets/gym/barbell@2x.png');
   }

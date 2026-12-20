@@ -1,0 +1,29 @@
+{
+  "description": "Coordinates in game canvas pixels for menu_megu_potions (assets/menus/menu_megu_potions@2x.png, 640x840); x/y are top-left for hotspots. Heights include each button's label below the icon.",
+  "buttons": {
+    "elixir": {
+      "x": 137,
+      "y": 296,
+      "width": 85,
+      "height": 85
+    },
+    "voltamin": {
+      "x": 277,
+      "y": 296,
+      "width": 85,
+      "height": 85
+    },
+    "voltamin_lite": {
+      "x": 416,
+      "y": 296,
+      "width": 85,
+      "height": 85
+    },
+    "close": {
+      "x": 446,
+      "y": 510,
+      "width": 85,
+      "height": 85
+    }
+  }
+}

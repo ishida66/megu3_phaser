@@ -124,9 +124,13 @@ baseStatsValuesForPage() {
         const honorTitle = honorOptions[honorIndex] || String(a.honor ?? '');
         return [`${a.satiety} / ${a.max_satiety}`, `${a.petName || 'MEGU'} ${a.age} days old`, String(a.satisfaction ?? ''), ` ${a.friendship} / ${a.max_friendship} `, String(a.petTypeName || a.petId || ''), String(honorTitle)];
       }
-      const charge = Phaser.Math.Clamp(Math.trunc(Number(a.charge) || 0), 0, 3);
+      
+      const totalCharge = Phaser.Math.Clamp(Math.trunc(Number(a.charge) || 0), 0, 999);
       const electricityByCharge = [0, 40, 80, 99];
-      return [this.healthStatusText(a.health), `${electricityByCharge[charge]} W`, String(a.hobby ?? ''), String(a.myboom ?? ''), `${(Math.trunc((Number(a.weight) || 0) * 100) / 100).toFixed(2)} kgs`, String(a.stress || this.stressActionLabel(a.stressAction) || 'is bone lazy')];
+      const electricityText = totalCharge > 3
+        ? `99 W +${totalCharge - 3}`
+        : `${electricityByCharge[totalCharge]} W`;
+      return [this.healthStatusText(a.health), electricityText, String(a.hobby ?? ''), String(a.myboom ?? ''), `${(Math.trunc((Number(a.weight) || 0) * 100) / 100).toFixed(2)} kgs`, String(a.stress || this.stressActionLabel(a.stressAction) || 'is bone lazy')];
     },
 refreshBaseStatsValues() {
       if (!this.baseStatsValueObjects || !this.baseStatsValueObjects.length) return;

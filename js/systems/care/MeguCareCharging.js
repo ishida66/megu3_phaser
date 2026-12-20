@@ -23,7 +23,8 @@ Object.assign(Main.prototype, {
         const add = MeguRoomCommon.track(this.chargingRoomObjects);
         // The Charging Room background replaces only the 640x640 play area.
         // Keep the stats panel and bottom menu UI below the game screen visible.
-        add(MeguRoomCommon.background(this, 'charging-room-background', 0x000000));        const atlasKey = meguTextureKey(GAME_ATTRIBUTES.petId || 'ID1', GAME_ATTRIBUTES.shiny === true);
+        add(MeguRoomCommon.background(this, 'charging-room-background', 0x000000));
+        const atlasKey = meguTextureKey(GAME_ATTRIBUTES.petId || 'ID1', GAME_ATTRIBUTES.shiny === true);
         const texture = this.textures.exists(atlasKey) ? this.textures.get(atlasKey) : null;
         const renderer = this.meguRenderer;
         if (this.characterSprite && this.characterSprite.active && texture && renderer && !renderer.destroyed) {
@@ -35,7 +36,7 @@ Object.assign(Main.prototype, {
         }
   
         const addButton = (id, x, y, width, height, callback) => {
-          const zone = MeguMenuLayouts.zone(this,'charging_room',id,{x,y,width,height})
+          const zone = MeguMenuLayouts.zone(this, 'charging_room', id, { x, y, width, height })
             .setScrollFactor(0).setDepth(50020).setInteractive({ useHandCursor: true });
           zone.on('pointerdown', (pointer, localX, localY, event) => {
             if (event && event.stopPropagation) event.stopPropagation();
@@ -46,14 +47,15 @@ Object.assign(Main.prototype, {
           return zone;
         };
   
-        addButton('random_evolution', 340, 42, 85, 85, () => this.confirmChargingAction('randomly evolve', 'betaVoltamin', 'Beta-Voltamin', () => this.evolveRandom()));
-        addButton('devolution', 340, 127, 85, 85, () => this.confirmChargingAction('devolve', 'devoMedicine', 'Devolution Medicine', () => this.devolution()));
-        addButton('super_devolution', 340, 212, 85, 85, () => this.openSuperDevolutionPicker());
-        addButton('super_evolution', 340, 297, 85, 85, () => this.openSuperEvolutionMenu());
-        addButton('shiny', 340, 382, 85, 85, () => this.confirmChargingAction('change shiny form', 'rainbowZ', 'Rainbow Z', () => this.toggleShinyForm()));
+        addButton('random_evolution', 363, 67, 85, 85, () => this.confirmChargingAction('randomly evolve', 'betaVoltamin', 'Beta-Voltamin', () => this.evolveRandom()));
+        addButton('devolution', 505, 67, 85, 85, () => this.confirmChargingAction('devolve', 'devoMedicine', 'Devolution Medicine', () => this.devolution()));
+        addButton('super_evolution', 363, 229, 85, 85, () => this.openSuperEvolutionMenu());
+        addButton('super_devolution', 505, 229, 85, 85, () => this.openSuperDevolutionPicker());
+        addButton('shiny', 363, 395, 85, 85, () => this.confirmChargingAction('change shiny form', 'rainbowZ', 'Rainbow Z', () => this.toggleShinyForm()));
   
-        const powerKey = GAME_ATTRIBUTES.allowEvolution ? 'daily-powercharge-1' : 'daily-powercharge-0';
-        const powerHitbox = MeguMenuLayouts.button(this,'charging_room','evolution_toggle',{x:340,y:467,width:85,height:85});
+        const getPowerKey = () => (GAME_ATTRIBUTES.allowEvolution ? 'evolution-enable-icon' : 'evolution-block-icon');
+        const powerKey = getPowerKey();
+        const powerHitbox = MeguMenuLayouts.button(this, 'charging_room', 'evolution_toggle', { x: 505, y: 395, width: 85, height: 85 });
         if (this.textures.exists(powerKey)) {
           const power = add(this.add.image(0, 0, powerKey)
             .setPosition(
@@ -65,25 +67,25 @@ Object.assign(Main.prototype, {
             .setScrollFactor(0));
           this.chargingRoomPowerImage = power;
         }
-        addButton('evolution_toggle',powerHitbox.x, powerHitbox.y, powerHitbox.width, powerHitbox.height, () => {
+        addButton('evolution_toggle', powerHitbox.x, powerHitbox.y, powerHitbox.width, powerHitbox.height, () => {
           this.confirmChargingAction(GAME_ATTRIBUTES.allowEvolution ? 'disable evolution' : 'enable evolution', null, null, () => {
-          GAME_ATTRIBUTES.allowEvolution = !GAME_ATTRIBUTES.allowEvolution;
-          if (!GAME_ATTRIBUTES.allowEvolution) this.pendingFullChargeEvolution = false;
-          const key = GAME_ATTRIBUTES.allowEvolution ? 'daily-powercharge-1' : 'daily-powercharge-0';
-          if (this.chargingRoomPowerImage && this.chargingRoomPowerImage.active && this.textures.exists(key)) {
-            this.chargingRoomPowerImage.setTexture(key);
-          }
-          persistGameAttributes();
-          // A daily reward blocked at 3 charges remains pending until
-          // evolution is enabled; lower charges are awarded normally.
-          if (GAME_ATTRIBUTES.allowEvolution) {
-            this.checkDailyCharge?.();
-            // Also handle a fourth charge already stored before the toggle.
-            if (Number(GAME_ATTRIBUTES.charge) >= 4) this.addEvolutionCharge?.(0);
-          }
+            GAME_ATTRIBUTES.allowEvolution = !GAME_ATTRIBUTES.allowEvolution;
+            if (!GAME_ATTRIBUTES.allowEvolution) this.pendingFullChargeEvolution = false;
+            const key = getPowerKey();
+            if (this.chargingRoomPowerImage && this.chargingRoomPowerImage.active && this.textures.exists(key)) {
+              this.chargingRoomPowerImage.setTexture(key).setDisplaySize(powerHitbox.width, powerHitbox.height);
+            }
+            persistGameAttributes();
+            // A daily reward blocked at 3 charges remains pending until
+            // evolution is enabled; lower charges are awarded normally.
+            if (GAME_ATTRIBUTES.allowEvolution) {
+              this.checkDailyCharge?.();
+              // Also handle a fourth charge already stored before the toggle.
+              if (Number(GAME_ATTRIBUTES.charge) >= 4) this.addEvolutionCharge?.(0);
+            }
           });
         });
-        addButton('close', 449, 530, 63, 52, () => this.closeChargingRoom());
+        addButton('close', 571, 574, 63, 52, () => this.closeChargingRoom());
   
       };
   

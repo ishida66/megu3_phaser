@@ -1,47 +1,75 @@
 {
-  "description": "Coordinates in game canvas pixels; x/y are top-left for hotspots and center for Gym buttons.",
+  "description": "Coordinates in game canvas pixels for charging_room (640x640); x/y/width/height and hitboxes cover only each white icon square.",
   "buttons": {
     "random_evolution": {
-      "x": 340,
-      "y": 42,
+      "x": 363,
+      "y": 67,
       "width": 85,
-      "height": 85
+      "height": 85,
+      "hitboxX": 363,
+      "hitboxY": 67,
+      "hitboxWidth": 85,
+      "hitboxHeight": 85
     },
     "devolution": {
-      "x": 340,
-      "y": 127,
+      "x": 505,
+      "y": 67,
       "width": 85,
-      "height": 85
-    },
-    "super_devolution": {
-      "x": 340,
-      "y": 212,
-      "width": 85,
-      "height": 85
+      "height": 85,
+      "hitboxX": 505,
+      "hitboxY": 67,
+      "hitboxWidth": 85,
+      "hitboxHeight": 85
     },
     "super_evolution": {
-      "x": 340,
-      "y": 297,
+      "x": 363,
+      "y": 229,
       "width": 85,
-      "height": 85
+      "height": 85,
+      "hitboxX": 363,
+      "hitboxY": 229,
+      "hitboxWidth": 85,
+      "hitboxHeight": 85
+    },
+    "super_devolution": {
+      "x": 505,
+      "y": 229,
+      "width": 85,
+      "height": 85,
+      "hitboxX": 505,
+      "hitboxY": 229,
+      "hitboxWidth": 85,
+      "hitboxHeight": 85
     },
     "shiny": {
-      "x": 340,
-      "y": 382,
+      "x": 363,
+      "y": 395,
       "width": 85,
-      "height": 85
+      "height": 85,
+      "hitboxX": 363,
+      "hitboxY": 395,
+      "hitboxWidth": 85,
+      "hitboxHeight": 85
     },
     "evolution_toggle": {
-      "x": 340,
-      "y": 467,
+      "x": 505,
+      "y": 395,
       "width": 85,
-      "height": 85
+      "height": 85,
+      "hitboxX": 505,
+      "hitboxY": 395,
+      "hitboxWidth": 85,
+      "hitboxHeight": 85
     },
     "close": {
-      "x": 563,
-      "y": 575,
+      "x": 571,
+      "y": 574,
       "width": 63,
-      "height": 52
+      "height": 52,
+      "hitboxX": 571,
+      "hitboxY": 574,
+      "hitboxWidth": 63,
+      "hitboxHeight": 52
     }
   }
 }
