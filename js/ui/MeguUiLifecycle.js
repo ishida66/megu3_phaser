@@ -68,6 +68,7 @@ Object.assign(Main.prototype, {
       this.closeFooterMenu();
       if (closePickers) this.closeOtherPickersForFooterMenu();
       this.footerMenuOpen = true;
+      this.activeFooterMenu = null;
       const objects = [];
       this.footerMenuObjects = objects;
       return objects;
@@ -143,6 +144,7 @@ Object.assign(Main.prototype, {
       // Always clear the menu state, even if a previous callback left the flag
       // and object list out of sync. This prevents an orphaned overlay/hit area.
       this.footerMenuOpen = false;
+      this.activeFooterMenu = null;
       this.footerMenuObjects = [];
       // Disable hit areas before destroying the menu so a pointer still held
       // during Cancel cannot activate an object from the previous panel.

@@ -1,41 +1,47 @@
 {
-  "description": "Coordinates in game canvas pixels; x/y are top-left for hotspots and center for Gym buttons.",
+  "description": "Coordinates in game canvas pixels for menu_megu (640x840); x/y are top-left for hotspots. Heights include each button's label below the icon.",
   "buttons": {
+    "invite_friend": {
+      "x": 110,
+      "y": 153,
+      "width": 85,
+      "height": 138
+    },
+    "visit_friend": {
+      "x": 278,
+      "y": 153,
+      "width": 85,
+      "height": 138
+    },
+    "photo": {
+      "x": 446,
+      "y": 153,
+      "width": 85,
+      "height": 138
+    },
     "charging_room": {
-      "x": 68,
-      "y": 143,
+      "x": 110,
+      "y": 298,
       "width": 85,
-      "height": 85
+      "height": 138
     },
-    "elixir": {
-      "x": 68,
-      "y": 274,
+    "study_room": {
+      "x": 278,
+      "y": 298,
       "width": 85,
-      "height": 85
+      "height": 138
     },
-    "voltamin": {
-      "x": 208,
-      "y": 274,
+    "potions": {
+      "x": 446,
+      "y": 298,
       "width": 85,
-      "height": 85
-    },
-    "voltamin_lite": {
-      "x": 348,
-      "y": 274,
-      "width": 85,
-      "height": 85
+      "height": 114
     },
     "close": {
       "x": 474,
       "y": 690,
       "width": 98,
       "height": 74
-    },
-    "study_room": {
-      "x": 208,
-      "y": 143,
-      "width": 85,
-      "height": 85
     }
   }
 }

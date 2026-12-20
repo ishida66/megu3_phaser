@@ -1,35 +1,41 @@
 {
-  "description": "Coordinates in game canvas pixels; x/y are top-left for hotspots and center for Gym buttons.",
+  "description": "Coordinates in game canvas pixels for menu_store (640x840); x/y are top-left for hotspots. Heights include each button's label below the icon.",
   "buttons": {
     "food": {
-      "x": 68,
-      "y": 144,
+      "x": 110,
+      "y": 153,
       "width": 85,
-      "height": 85
+      "height": 114
     },
     "furniture": {
-      "x": 208,
-      "y": 144,
+      "x": 278,
+      "y": 153,
       "width": 85,
-      "height": 85
+      "height": 114
     },
     "background": {
-      "x": 348,
-      "y": 144,
+      "x": 446,
+      "y": 153,
       "width": 85,
-      "height": 85
+      "height": 114
     },
     "special": {
-      "x": 487,
-      "y": 144,
+      "x": 110,
+      "y": 298,
       "width": 85,
-      "height": 85
+      "height": 138
+    },
+    "vending_machine": {
+      "x": 278,
+      "y": 298,
+      "width": 85,
+      "height": 138
     },
     "sell_furniture": {
-      "x": 68,
-      "y": 275,
+      "x": 446,
+      "y": 298,
       "width": 85,
-      "height": 85
+      "height": 138
     },
     "close": {
       "x": 474,

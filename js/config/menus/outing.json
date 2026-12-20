@@ -1,89 +1,92 @@
 {
-  "description": "Coordinates in game canvas pixels; x/y are top-left for hotspots and center for Gym buttons.",
+  "description": "Coordinates in game canvas pixels for menu_outing (640x840); x/y are top-left for hotspots. Heights include each button's label below the icon. Disabled entries remain defined with enabled: false.",
   "buttons": {
     "sumo": {
-      "x": 68,
-      "y": 144,
+      "x": 110,
+      "y": 153,
       "width": 85,
-      "height": 85
+      "height": 114
     },
     "jockey": {
-      "x": 208,
-      "y": 144,
+      "x": 278,
+      "y": 153,
       "width": 85,
-      "height": 85
+      "height": 114
     },
     "ball_toss": {
-      "x": 348,
-      "y": 144,
+      "x": 446,
+      "y": 153,
       "width": 85,
-      "height": 85
+      "height": 140
     },
     "jump_rope": {
-      "x": 487,
-      "y": 144,
+      "x": 110,
+      "y": 298,
       "width": 85,
-      "height": 85
+      "height": 140
     },
     "adventure": {
-      "x": 68,
-      "y": 275,
+      "x": 278,
+      "y": 298,
       "width": 85,
-      "height": 85
+      "height": 114
     },
     "walk": {
-      "x": 208,
-      "y": 275,
+      "x": 446,
+      "y": 298,
       "width": 85,
-      "height": 85
+      "height": 114
     },
     "photo": {
       "x": 348,
       "y": 275,
       "width": 85,
-      "height": 85
+      "height": 85,
+      "enabled": false
     },
     "invite_friend": {
       "x": 487,
       "y": 275,
       "width": 85,
-      "height": 85
+      "height": 85,
+      "enabled": false
     },
     "visit_friend": {
       "x": 68,
       "y": 405,
       "width": 85,
-      "height": 85
+      "height": 85,
+      "enabled": false
     },
     "gym": {
-      "x": 208,
-      "y": 405,
+      "x": 110,
+      "y": 443,
       "width": 85,
-      "height": 85
+      "height": 114
+    },
+    "surf": {
+      "x": 278,
+      "y": 443,
+      "width": 85,
+      "height": 114
+    },
+    "farm": {
+      "x": 446,
+      "y": 443,
+      "width": 85,
+      "height": 114
+    },
+    "ryokan": {
+      "x": 110,
+      "y": 588,
+      "width": 85,
+      "height": 116
     },
     "close": {
       "x": 474,
       "y": 690,
       "width": 98,
       "height": 74
-    },
-    "surf": {
-      "x": 348,
-      "y": 405,
-      "width": 85,
-      "height": 85
-    },
-    "farm": {
-      "x": 487,
-      "y": 405,
-      "width": 85,
-      "height": 85
-    },
-    "ryokan": {
-      "x": 68,
-      "y": 535,
-      "width": 85,
-      "height": 85
     }
   }
 }
