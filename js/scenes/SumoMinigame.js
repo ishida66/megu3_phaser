@@ -2,13 +2,27 @@
 // Shared by HUD creation and match-selection callbacks.
 const sumoVerticalText = value => Array.from(String(value || '').toUpperCase()).join('\n');
 const sumoVerticalRank = value => sumoVerticalText(String(value || '').replace(/\s*[-:–—]?\s*(?:east|west)\s*$/i, ''));
+// Fit each top-to-bottom label inside one of the two columns of a cloth banner.
+// Reset scale before measuring, so selecting a short name after a long one
+// restores its normal size instead of keeping the previous reduced scale.
+const sumoSetVerticalLabel = (label, content) => {
+  if (!label?.active) return;
+  if (label.text !== content) label.setText(content);
+  label.setScale(1);
+  label.setScale(Math.min(1, 22 / Math.max(1, label.width), 248 / Math.max(1, label.height)));
+};
+const SUMO_ART_MOVES = [
+  { key:'paper', label:'THRUST', x:122, y:476, width:118, height:145 },
+  { key:'rock', label:'GRAB', x:258, y:476, width:117, height:145 },
+  { key:'scissors', label:'PULL', x:393, y:476, width:118, height:145 }
+];
 
 class SumoMinigame extends Phaser.Scene {
   constructor() { super({ key: 'SumoMinigame' }); }
-  init(data = {}) { this.entryPlayerMeguDef = data && data.playerMeguDef ? data.playerMeguDef : null; this.guestCandidates = Array.isArray(data.guestCandidates) ? data.guestCandidates : []; this.guestOpponent = null; this.isGuestOpponent = false; this.maxHP = 10; this.playerMaxHP = 10; this.cpuMaxHP = 10; this.playerLives = 10; this.cpuLives = 10; this.playerWeight = Number(GAME_ATTRIBUTES.weight) || 0; this.cpuWeight = 0; this.pendingGrabDamage = { player: 0, cpu: 0 }; this.finished = false; this.roundBusy = false; this.lastPlayerMove = null; this.lastCpuMove = null; this.debugCpuMove = null; this._cleaned = false; this._returned = false; this._quitInProgress = false; this._quitFallbackTimer = null; this._sumoReturnCameraHandler = null; this._sumoShadowUpdateHandler = null; this._normalHygieneCostApplied = false; this.stressGameCompleted = false; this.meguTextureKey = null; this.endureUsed = false; this.opponentSelected = false; this.sumoCareer = GAME_ATTRIBUTES.sumoCareer; this.zabutonThrowStarted = false; this.zabutonObjects = []; this._sumoPromotionNotice = null; }
+  init(data = {}) { this.entryPlayerMeguDef = data && data.playerMeguDef ? data.playerMeguDef : null; this.guestCandidates = Array.isArray(data.guestCandidates) ? data.guestCandidates : []; this.guestOpponent = null; this.isGuestOpponent = false; this.maxHP = 10; this.playerMaxHP = 10; this.cpuMaxHP = 10; this.playerLives = 10; this.cpuLives = 10; this.playerWeight = Number(GAME_ATTRIBUTES.weight) || 0; this.cpuWeight = 0; this.pendingGrabDamage = { player: 0, cpu: 0 }; this.finished = false; this.roundBusy = false; this.lastPlayerMove = null; this.lastCpuMove = null; this.debugCpuMove = null; this._cleaned = false; this._returned = false; this._quitInProgress = false; this._quitFallbackTimer = null; this._sumoReturnCameraHandler = null; this._sumoShadowUpdateHandler = null; this._normalHygieneCostApplied = false; this.stressGameCompleted = false; this.meguTextureKey = null; this.endureUsed = false; this.opponentSelected = false; this.sumoCareer = GAME_ATTRIBUTES.sumoCareer; this.zabutonThrowStarted = false; this.zabutonObjects = []; this._sumoPromotionNotice = null; this._sumoPromotionStatsNotice = null; }
   preload() {
     this.load.json('megu-menu-sumo', 'js/config/menus/sumo.json');
-    this.load.image('sumo-house', 'assets/minigame/dohyou@2x.png');
+    this.load.image('sumo-house', 'assets/minigame/sumo/dohyou@2x.png');
     this.load.image('sumo-zabuton', 'assets/furniture/KG6@2x.png');
     this.load.image('sumo-close', 'assets/menus/buttons/btn_close@2x.png');
     this.load.image('sumo-select-panel', 'assets/menus/sumo_select@2x.png');
@@ -32,7 +46,7 @@ class SumoMinigame extends Phaser.Scene {
     const alreadyDefeated = this.sumoCareer?.promotion?.defeatedIds || [];
     const freshPromotionOpponents = opponentCandidates.filter(item => !alreadyDefeated.includes(String(item.id)));
     const eligibleOpponents = freshPromotionOpponents.length ? freshPromotionOpponents : opponentCandidates;
-    const playerStatId = String(this.playerMeguDef.logicalId || this.playerMeguDef.id || this.playerMeguId);
+    const playerStatId = String(this.playerMeguDef.logicalId || this.playerMeguDef.id || this.playerMeguId).replace(/^IDX(?=\d)/i, 'ID');
     const playerStats = getSumoCharacterStatRecord(playerStatId, GAME_ATTRIBUTES.shiny === true).stats;
     const playerStatTotal = ['power','agility','technique','endurance'].reduce((sum,key) => sum + (Number(playerStats[key]) || 5), 0);
     const playerRank = Phaser.Math.Clamp(Math.trunc(Number(GAME_ATTRIBUTES.sumoCareer?.rankIndex) || 0), 0, SUMO_RANKS.length - 1);
@@ -131,7 +145,7 @@ class SumoMinigame extends Phaser.Scene {
     // catalog ID (ID198) plus the separate shiny flag, matching the Home debug
     // tools and training record. Use logicalId here to avoid reading a second,
     // empty stat record for shiny characters.
-    this.playerStatCharacterId = String(this.playerMeguDef?.logicalId || this.playerMeguDef?.id || this.playerMeguId);
+    this.playerStatCharacterId = String(this.playerMeguDef?.logicalId || this.playerMeguDef?.id || this.playerMeguId).replace(/^IDX(?=\d)/i, 'ID');
     this.playerStatRecord = getSumoCharacterStatRecord(this.playerStatCharacterId, GAME_ATTRIBUTES.shiny === true);
     this.playerStats = { ...this.playerStatRecord.stats };
     save();
@@ -143,18 +157,22 @@ class SumoMinigame extends Phaser.Scene {
     this.playerOnLeft = Phaser.Math.Between(0, 1) === 0;
     const playerHud = this.playerOnLeft ? { x:30, right:false, side:'WEST' } : { x:610, right:true, side:'EAST' };
     const cpuHud = this.playerOnLeft ? { x:610, right:true, side:'EAST' } : { x:30, right:false, side:'WEST' };
-    // Vertical shikona: WEST rank/name read from x=36/60; EAST from x=604/580.
-    // Each character occupies one line, in top-to-bottom reading order.
-    const makeVerticalLabel = (cfg, x, content, fontSize, letterSpacing) => add(this.add.text(x, 174, sumoVerticalText(content), {
-      fontFamily: 'Arial, sans-serif', fontSize: `${fontSize}px`,
-      color: '#000000', fontStyle: 'bold', align: 'center', lineSpacing: letterSpacing
-    }).setOrigin(cfg.right ? 1 : 0, 0).setDepth(5));
-    const rankX = cfg => cfg.right ? 604 : 36;
-    const nameX = cfg => cfg.right ? 580 : 60;
-    this.playerCounter = makeVerticalLabel(playerHud, rankX(playerHud), String(sumoRankName(this.playerRankIndex)).replace(/\s*[-:–—]?\s*(?:east|west)\s*$/i, ''), 10, -3);
-    this.playerNameLabel = makeVerticalLabel(playerHud, nameX(playerHud), this.playerWinnerName, 18, -5);
-    this.cpuCounter = makeVerticalLabel(cpuHud, rankX(cpuHud), '', 10, -3);
-    this.cpuNameLabel = makeVerticalLabel(cpuHud, nameX(cpuHud), this.opponentWinnerName, 18, -5);
+    // The new 640x640 art has cloth interiors at x=23–79 and x=561–617,
+    // y=147–411. Keep rank on the outer column, shikona on the inner one.
+    const makeVerticalLabel = (x, content, fontSize, lineSpacing) => {
+      const label = add(this.add.text(x, 156, content, {
+        fontFamily: 'Arial, sans-serif', fontSize: `${fontSize}px`,
+        color: '#000000', fontStyle: 'bold', align: 'center', lineSpacing
+      }).setOrigin(.5, 0).setDepth(5));
+      sumoSetVerticalLabel(label, content);
+      return label;
+    };
+    const rankX = cfg => cfg.right ? 603 : 37;
+    const nameX = cfg => cfg.right ? 575 : 65;
+    this.playerCounter = makeVerticalLabel(rankX(playerHud), sumoVerticalRank(sumoRankName(this.playerRankIndex)), 12, -2);
+    this.playerNameLabel = makeVerticalLabel(nameX(playerHud), sumoVerticalText(this.playerWinnerName), 18, -4);
+    this.cpuCounter = makeVerticalLabel(rankX(cpuHud), '', 12, -2);
+    this.cpuNameLabel = makeVerticalLabel(nameX(cpuHud), sumoVerticalText(this.opponentWinnerName), 18, -4);
     const makeHudText = (cfg, content, y) => add(this.add.text(cfg.x, y, content, {
       ...textStyle(11), color:'#ffffff', fontStyle:'bold', align:cfg.right?'right':'left', lineSpacing:2
     }).setOrigin(cfg.right?1:0,0).setDepth(5));
@@ -231,9 +249,9 @@ class SumoMinigame extends Phaser.Scene {
     // Debug opponent move selector is only rendered for tester/admin accounts.
     this.cpuDebugButtons = {};
     if (canUseDebugTools) {
-      add(this.add.text(320, 510, 'DEBUG CPU NEXT MOVE (all OFF = random)', { ...textStyle(10), color:'#ffe7ac', fontStyle:'bold' }).setOrigin(.5).setDepth(6));
-      [{key:'rock',label:'GRAB',x:225},{key:'paper',label:'SLAP',x:320},{key:'scissors',label:'PULL',x:415}].forEach(m => {
-        const control = sumoPlate('debug_'+m.key,m.x,535,74,26,0x49334f,6,2,0xffe7ac); const plate=control.plate;
+      add(this.add.text(320, 38, 'DEBUG CPU NEXT MOVE (all OFF = random)', { ...textStyle(10), color:'#ffe7ac', fontStyle:'bold' }).setOrigin(.5).setDepth(6));
+      [{key:'paper',label:'THRUST',x:225},{key:'rock',label:'GRAB',x:320},{key:'scissors',label:'PULL',x:415}].forEach(m => {
+        const control = sumoPlate('debug_'+m.key,m.x,64,74,26,0x49334f,6,2,0xffe7ac); const plate=control.plate;
         const label = add(this.add.text(plate.x, plate.y, `${m.label}: OFF`, { ...textStyle(10), color:'#ffffff', fontStyle:'bold' }).setOrigin(.5).setDepth(7));
         this.cpuDebugButtons[m.key] = { plate, hit:control.hit, label };
         control.hit.on('pointerdown', () => {
@@ -247,13 +265,13 @@ class SumoMinigame extends Phaser.Scene {
         });
       });
     }
-    this.moveButtons = [];
-    const moves = [{key:'rock',icon:'✊',label:'GRAB',x:180},{key:'paper',icon:'✋',label:'SLAP',x:320},{key:'scissors',icon:'✌️',label:'PULL',x:460}];
-    moves.forEach(m => {
-      const control=sumoPlate('move_'+m.key,m.x,590,104,52,0xffe7ac,6,3,0x613b4a); const plate=control.plate;
-      add(this.add.text(plate.x, plate.y-10, m.icon, {fontFamily:'sans-serif',fontSize:'23px',color:'#2c2137'}).setOrigin(.5).setDepth(7));
-      add(this.add.text(plate.x, plate.y+16, m.label, { ...textStyle(10), fontStyle:'bold', color:'#3a263e' }).setOrigin(.5).setDepth(7));
-      control.hit.on('pointerdown', () => this.playRound(m.key)); this.moveButtons.push(control.hit);
+    // The three action controls are baked into dohyou@2x.png.
+    // Only add invisible zones; do not draw duplicate labels, icons or plates.
+    this.moveButtons = SUMO_ART_MOVES.map(move => {
+      const hit = add(MeguMenuLayouts.zone(this, 'sumo', 'move_'+move.key, move)
+        .setDepth(6).setInteractive({useHandCursor:true}));
+      hit.on('pointerdown', () => this.playRound(move.key));
+      return hit;
     });
     this.moveButtons.forEach(button=>button.disableInteractive());
     this.showOpponentSelection(add);
@@ -271,10 +289,11 @@ class SumoMinigame extends Phaser.Scene {
   showOpponentSelection(add) {
     const selectionStartIndex = this.objects.length;
     const promotion = this.sumoCareer.promotion;
-    const daiChallengeUsedToday = String(this.sumoCareer.daiYokozunaChallengeDay || '') === localCalendarDay();
+    const daiBonus = MeguFoodEffects.credits('dai-yokozuna challenge');
+    const daiChallengeUsedToday = String(this.sumoCareer.daiYokozunaChallengeDay || '') === localCalendarDay() && !daiBonus;
     const options = promotion
       ? [{key:'promotion',label:'Promotion bout',description:`Bout ${(Number(promotion.wins)||0)+1} of ${promotion.required}`,rankIndex:promotion.targetRankIndex}]
-      : [...sumoOpponentRankOptions(this.playerRankIndex), {key:'dai_yokozuna',label:'Dai Yokozuna challenge',description:daiChallengeUsedToday?'Daily challenge used · Available tomorrow':'Once per day · All stats: 120 · 100,000 Gold + 5% Golden Ticket',rankIndex:SUMO_RANKS.length-1,disabled:daiChallengeUsedToday}];
+      : [...sumoOpponentRankOptions(this.playerRankIndex), {key:'dai_yokozuna',label:'Dai Yokozuna challenge',description:daiChallengeUsedToday?'Daily challenge used · Available tomorrow':`Once per day${daiBonus ? ` + ${daiBonus} bonus` : ''} · All stats: 120 · 100,000 Gold + 5% Golden Ticket`,rankIndex:SUMO_RANKS.length-1,disabled:daiChallengeUsedToday}];
     // The artwork contains the card frames, labels and OK artwork.
     // Display at native size, top-left anchored, without stretching.
     const panelKey = promotion ? 'sumo-select-rankup-panel' : 'sumo-select-panel';
@@ -353,8 +372,9 @@ class SumoMinigame extends Phaser.Scene {
       }
         if (option.key==='dai_yokozuna') {
           const today = localCalendarDay();
-          if (String(this.sumoCareer.daiYokozunaChallengeDay || '') === today) return;
-          this.sumoCareer.daiYokozunaChallengeDay = today;
+          if (String(this.sumoCareer.daiYokozunaChallengeDay || '') === today) {
+            if (!MeguFoodEffects.consumeCredit('dai-yokozuna challenge')) return;
+          } else this.sumoCareer.daiYokozunaChallengeDay = today;
           save();
         }
         this.opponentSelected=true;
@@ -380,12 +400,12 @@ class SumoMinigame extends Phaser.Scene {
         this.cpuMaxHP=this.opponentStats.endurance * 2;
         this.cpuLives=this.cpuMaxHP;
         this.opponentDisplayName=`${this.isDaiYokozunaChallenge?'Dai Yokozuna':sumoRankName(this.opponentRankIndex)} ${this.opponentWinnerName}`;
-        this.cpuNameLabel?.setText(sumoVerticalText(this.opponentWinnerName));
-        this.cpuCounter?.setText(sumoVerticalRank(this.isDaiYokozunaChallenge ? 'Dai Yokozuna' : sumoRankName(this.opponentRankIndex)));
+        sumoSetVerticalLabel(this.cpuNameLabel, sumoVerticalText(this.opponentWinnerName));
+        sumoSetVerticalLabel(this.cpuCounter, sumoVerticalRank(this.isDaiYokozunaChallenge ? 'Dai Yokozuna' : sumoRankName(this.opponentRankIndex)));
         this.weightDebug?.setText(`DEBUG WEIGHT — YOU: ${this.playerWeight} | CPU: ${this.cpuWeight}`);
         this.playerDisplayName=`${sumoRankName(this.playerRankIndex)} ${this.playerWinnerName}`;
-        this.playerCounter?.setText(sumoVerticalRank(sumoRankName(this.playerRankIndex)));
-        this.cpuCounter?.setText(sumoVerticalRank(this.isDaiYokozunaChallenge ? 'Dai Yokozuna' : sumoRankName(this.opponentRankIndex)));
+        sumoSetVerticalLabel(this.playerCounter, sumoVerticalRank(sumoRankName(this.playerRankIndex)));
+        sumoSetVerticalLabel(this.cpuCounter, sumoVerticalRank(this.isDaiYokozunaChallenge ? 'Dai Yokozuna' : sumoRankName(this.opponentRankIndex)));
         this.selectionOverlayObjects?.forEach(o=>o.destroy());
         this.selectionOverlayObjects=[];
         this.status.setText(this.isDaiYokozunaChallenge ? `${this.opponentDisplayName} — ALL STATS 120` : this.isGuestOpponent ? `${this.opponentDisplayName} — GUEST PLAYER` : `${this.opponentDisplayName} — ${SUMO_ARCHETYPES[this.opponentArchetype].label}`);
@@ -427,17 +447,31 @@ class SumoMinigame extends Phaser.Scene {
   awardSumoPromotionStats(points) {
     const amount = Math.max(0, Math.trunc(Number(points) || 0));
     if (!amount) return;
-    const record = this.playerStatRecord || getSumoCharacterStatRecord(this.playerStatCharacterId, GAME_ATTRIBUTES.shiny === true);
-    for (const stat of ['power','endurance']) record.stats[stat] = Phaser.Math.Clamp(Math.trunc(Number(record.stats[stat]) || 5) + amount, 5, getCharacterStatCap(stat, this.playerStatCharacterId, GAME_ATTRIBUTES.shiny === true));
+    // Resolve the live persistent record instead of trusting the match-start
+    // snapshot. Use the logical ID and shiny variant used by Gym and Jockey.
+    const characterId = String(this.playerStatCharacterId || GAME_ATTRIBUTES.petId || 'ID1').replace(/^IDX(?=\d)/i, 'ID');
+    const shiny = GAME_ATTRIBUTES.shiny === true;
+    const record = getSumoCharacterStatRecord(characterId, shiny);
+    const changes = [];
+    for (const stat of ['power', 'endurance']) {
+      const before = Math.trunc(Number(record.stats[stat]) || 5);
+      const cap = getCharacterStatCap(stat, characterId, shiny);
+      const after = Phaser.Math.Clamp(before + amount, 5, cap);
+      record.stats[stat] = after;
+      const label = stat === 'power' ? 'Power' : 'Endurance';
+      changes.push(`${label} +${after - before} (${before} → ${after})${after === cap ? ' MAX' : ''}`);
+    }
+    this.playerStatRecord = record;
     this.playerStats = { ...record.stats };
-    save();
+    this._sumoPromotionStatsNotice = `Promotion stat rewards:\n${changes.join('   ·   ')}`;
   }
   recordSumoVictory() {
-    const career=this.sumoCareer;
+    const career = this.sumoCareer = GAME_ATTRIBUTES.sumoCareer || this.sumoCareer;
     const previousRankTitle = SUMO_RANKS[career.rankIndex]?.title;
     const previousRankIndex = career.rankIndex;
     let sumoClassUps = 0;
     let promotionCompleted = false;
+    let completedPromotionTest = false;
     if (this.isDaiYokozunaChallenge) {
       const currentRank = SUMO_RANKS[career.rankIndex];
       const currentDivision = currentRank?.division;
@@ -455,8 +489,7 @@ class SumoMinigame extends Phaser.Scene {
         // but cannot skip the Sekiwake-to-Ozeki promotion tournament.
         career.rankIndex = sekiwakeEast >= 0 ? sekiwakeEast : divisionTop;
         career.promotion = null;
-        this.awardSumoPromotionStats(5);
-        this.rankProgressMessage = `DAI YOKOZUNA DEFEATED! ${sumoRankName(career.rankIndex)} · SEKIWAKE CLASS REACHED · +5 POWER & ENDURANCE`;
+        this.rankProgressMessage = `DAI YOKOZUNA DEFEATED! ${sumoRankName(career.rankIndex)} · SEKIWAKE CLASS REACHED`;
       } else if (currentRank?.title === 'Sekiwake') {
         // Sekiwake must complete the established three-bout Ozeki test.
         career.rankIndex = sekiwakeEast >= 0 ? sekiwakeEast : divisionTop;
@@ -487,7 +520,6 @@ class SumoMinigame extends Phaser.Scene {
         }
       }
       if (SUMO_RANKS[career.rankIndex]?.title !== previousRankTitle && career.rankIndex > 0) sumoClassUps = 1;
-      if (career.promotion) { this.awardSumoPromotionStats(5); this.rankProgressMessage += ' · +5 POWER & ENDURANCE'; }
     } else if(career.promotion){
       career.promotion.defeatedIds=Array.isArray(career.promotion.defeatedIds)?career.promotion.defeatedIds:[];
       if(this.opponentMeguId && !career.promotion.defeatedIds.includes(String(this.opponentMeguId))) career.promotion.defeatedIds.push(String(this.opponentMeguId));
@@ -496,11 +528,9 @@ class SumoMinigame extends Phaser.Scene {
         career.rankIndex=career.promotion.targetRankIndex;
         career.rankPoints=0;
         career.promotion=null;
-        const promotedTitle = SUMO_RANKS[career.rankIndex]?.title;
-        const promotionBonus = promotedTitle === 'Yokozuna' ? 10 : promotedTitle === 'Ozeki' ? 5 : 0;
         sumoClassUps = 1;
-        if (promotionBonus) this.awardSumoPromotionStats(promotionBonus);
         promotionCompleted = true;
+        completedPromotionTest = true;
         this.rankProgressMessage=`promoted to ${sumoRankName(career.rankIndex)}`;
       } else this.rankProgressMessage=`PROMOTION BOUT ${career.promotion.wins}/${career.promotion.required} WON!`;
     } else if (SUMO_RANKS[career.rankIndex]?.title === 'Yokozuna') {
@@ -534,7 +564,6 @@ class SumoMinigame extends Phaser.Scene {
       if (SUMO_RANKS[career.rankIndex]?.title === 'Yokozuna') career.rankPoints = 0;
       sumoClassUps = rankUps.length;
       if (rankUps.length > 0) promotionCompleted = true;
-      if (career.promotion) this.awardSumoPromotionStats(5);
       if(!career.promotion){
         this.rankProgressMessage=rankUps.length
           ? `promoted to ${sumoRankName(career.rankIndex)}`
@@ -543,6 +572,24 @@ class SumoMinigame extends Phaser.Scene {
     }
     // Permanent Honor achievements: +500 for each newly attained Sumo rank.
     const highestHonorRank = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.sumoHonorHighestRankIndex) || 0));
+    // A passed promotion test earns its stat reward at completion, independent
+    // of lifetime Honor (which can remain high after a demotion/tester reset).
+    // The match-end guard and clearing career.promotion prevent duplicate awards.
+    // Other direct class advances retain the previous first-time reward rule.
+    let promotionStatBonus = 0;
+    if (completedPromotionTest && career.rankIndex > previousRankIndex) {
+      promotionStatBonus = SUMO_RANKS[career.rankIndex]?.title === 'Yokozuna' ? 10 : 5;
+    } else {
+      for (let index = Math.max(previousRankIndex, highestHonorRank) + 1; index <= career.rankIndex; index++) {
+        const title = SUMO_RANKS[index]?.title;
+        if (title && title !== SUMO_RANKS[index - 1]?.title) {
+          promotionStatBonus += title === 'Yokozuna' ? 10 : 5;
+        }
+      }
+    }
+    // Unlock the new cap before computing rewards; preserve it in the save.
+    if (SUMO_RANKS[career.rankIndex]?.title === 'Yokozuna') GAME_ATTRIBUTES.sumoYokozunaUnlocked = true;
+    if (promotionStatBonus) this.awardSumoPromotionStats(promotionStatBonus);
     if (career.rankIndex > highestHonorRank) {
       GAME_ATTRIBUTES.honorCompetitionBonus = Math.max(0, Number(GAME_ATTRIBUTES.honorCompetitionBonus) || 0) + (career.rankIndex - highestHonorRank) * 500;
       GAME_ATTRIBUTES.sumoHonorHighestRankIndex = career.rankIndex;
@@ -656,8 +703,8 @@ class SumoMinigame extends Phaser.Scene {
   refreshLives() {
     const p = Math.max(0, Math.min(this.playerMaxHP, this.playerLives));
     const c = Math.max(0, Math.min(this.cpuMaxHP, this.cpuLives));
-    if (this.playerCounter?.active) this.playerCounter.setText(sumoVerticalRank(sumoRankName(this.playerRankIndex)));
-    if (this.cpuCounter?.active) this.cpuCounter.setText(sumoVerticalRank(this.isDaiYokozunaChallenge ? 'Dai Yokozuna' : sumoRankName(this.opponentRankIndex ?? this.playerRankIndex)));
+    sumoSetVerticalLabel(this.playerCounter, sumoVerticalRank(sumoRankName(this.playerRankIndex)));
+    sumoSetVerticalLabel(this.cpuCounter, sumoVerticalRank(this.isDaiYokozunaChallenge ? 'Dai Yokozuna' : sumoRankName(this.opponentRankIndex ?? this.playerRankIndex)));
     if (this.playerHPFill?.active) this.playerHPFill.setDisplaySize(216 * p / this.playerMaxHP, 9).setFillStyle(p <= 3 ? 0xe94b55 : 0x55df72);
     if (this.cpuHPFill?.active) this.cpuHPFill.setDisplaySize(216 * c / this.cpuMaxHP, 9).setFillStyle(c <= 3 ? 0xe94b55 : 0x55df72);
     if (this.playerHPText?.active) this.playerHPText.setText(`HP ${p.toFixed(1).replace(/\.0$/, '')} / ${this.playerMaxHP.toFixed(1).replace(/\.0$/, '')}`);
@@ -904,7 +951,7 @@ class SumoMinigame extends Phaser.Scene {
     const cpuMove=this.debugCpuMove || Phaser.Utils.Array.GetRandom(['rock','paper','scissors']); this.lastCpuMove=cpuMove;
     // A debug selection is a one-round override, then returns to random CPU behavior.
     if (this.debugCpuMove) { this.debugCpuMove = null; Object.values(this.cpuDebugButtons || {}).forEach(btn => { btn.label.setText(`${btn.label.text.split(':')[0]}: OFF`); btn.plate.setFillStyle(0x49334f); }); }
-    const moveNames = { rock: 'GRAB', paper: 'SLAP', scissors: 'PULL' };
+    const moveNames = { rock: 'GRAB', paper: 'THRUST', scissors: 'PULL' };
     // Match-up order: PULL < SLAP < GRAB < PULL.
     const wins = { scissors: 'rock', paper: 'scissors', rock: 'paper' };
     const result = playerMove===cpuMove ? 'draw' : wins[playerMove]===cpuMove ? 'player' : 'cpu';
@@ -984,7 +1031,7 @@ class SumoMinigame extends Phaser.Scene {
       }
       if (this.playerLives<=0 || this.cpuLives<=0) this.endGame(this.playerLives>0?'player':'cpu', result==='player'?playerMove:result==='cpu'?cpuMove:(this.playerLives>0?playerMove:cpuMove));
       else {
-        this.status.setText(result==='draw' ? (playerMove==='rock' ? 'DOUBLE GRAB — DAMAGE CARRIED TO NEXT ROUND' : playerMove==='scissors' ? 'DOUBLE PULL — NO DAMAGE' : 'DOUBLE SLAP — BOTH TAKE DAMAGE') : result==='player'?'YOU WIN THE ROUND!':'CPU WINS THE ROUND!');
+        this.status.setText(result==='draw' ? (playerMove==='rock' ? 'DOUBLE GRAB — DAMAGE CARRIED TO NEXT ROUND' : playerMove==='scissors' ? 'DOUBLE PULL — NO DAMAGE' : 'DOUBLE THRUST — BOTH TAKE DAMAGE') : result==='player'?'YOU WIN THE ROUND!':'CPU WINS THE ROUND!');
         this.roundBusy=false;
         this.moveButtons.forEach(b => b.setInteractive({useHandCursor:true}));
         Object.values(this.cpuDebugButtons || {}).forEach(b => b.hit.setInteractive({useHandCursor:true}));
@@ -1132,33 +1179,41 @@ class SumoMinigame extends Phaser.Scene {
       this.playerRenderer?.setVisible(true);
       this.cpuRenderer?.setVisible(true);
     }
-    if (defeatedYokozunaFromOzekiOrLower) this.throwZabutons();
-    const moveNames = { paper: 'SLAP', scissors: 'PULL', rock: 'GRAB', slap: 'SLAP', pull: 'PULL', grab: 'GRAB' };
+    const celebrateWithZabutons = winner === 'player' && (this.isDaiYokozunaChallenge || defeatedYokozunaFromOzekiOrLower);
+    if (celebrateWithZabutons) this.throwZabutons();
+    const moveNames = { paper: 'THRUST', scissors: 'PULL', rock: 'GRAB', slap: 'THRUST', pull: 'PULL', grab: 'GRAB' };
     const winnerName = winner === 'player' ? this.playerWinnerName : this.opponentWinnerName;
     const resultLine = winner==='player' ? `${winnerName} wins by ${moveNames[String(move).toLowerCase()] || String(move).toUpperCase()}\n+${victoryGold.toLocaleString('en-US')} GOLD  ·  ${specialRewardMessage ? specialRewardMessage+'\n' : ''}${this.rankProgressMessage||sumoRankName(this.sumoCareer.rankIndex)}` : `${winnerName} wins by ${moveNames[String(move).toLowerCase()] || String(move).toUpperCase()}\n${this.rankProgressMessage||sumoRankName(this.sumoCareer.rankIndex)}`;
     this.status.setText(resultLine).setFontSize(winner==='player'?18:25);
-    if (this._sumoPromotionNotice) {
-      // Display the Home-style message in the active Sumo scene, before fade-out.
-      const notice = this._sumoPromotionNotice;
-      this._sumoPromotionNotice = null;
-      const width = this.scale.width || 640;
-      const card = this.add.container(width / 2, 200).setDepth(10000);
-      if (this.textures.exists('megu-message-bg')) {
-        const source = this.textures.get('megu-message-bg').getSourceImage();
-        const imageWidth = Math.max(1, source?.width || width);
-        card.add(this.add.image(0, 0, 'megu-message-bg')
-          .setOrigin(0.5).setDisplaySize(width, (source?.height || 100) * width / imageWidth));
-      } else {
-        card.add(this.add.rectangle(0, 0, width, 82, 0x26392b, 0.96)
-          .setStrokeStyle(2, 0x8bd889));
+    // Show the promotion announcement followed by a separate default textbox
+    // with the actual saved stat gains, before the scene returns home.
+    const promotionNotice = this._sumoPromotionNotice;
+    const statsNotice = this._sumoPromotionStatsNotice;
+    this._sumoPromotionNotice = this._sumoPromotionStatsNotice = null;
+    const showNotice = message => {
+      const home = this.mainScene;
+      // Reuse the standard card renderer but create the objects in this scene;
+      // the Home scene is paused throughout the match.
+      const card = home.createMeguMessageCard.call({
+        add: this.add,
+        textures: this.textures,
+        fitTextToBounds: home.fitTextToBounds.bind(home)
+      }, message, true).setDepth(10000);
+      this.objects.push(card);
+      return card;
+    };
+    if (promotionNotice) {
+      const promotionCard = showNotice(promotionNotice);
+      if (statsNotice) {
+        this.time.delayedCall(2000, () => {
+          if (this._cleaned || this._returned || this._quitInProgress) return;
+          if (promotionCard.active) promotionCard.destroy(true);
+          showNotice(statsNotice);
+        });
       }
-      card.add(this.add.text(0, 0, notice, {
-        fontFamily: 'sans-serif', fontSize: '16px', color: '#c9ff9f',
-        stroke: '#18351b', strokeThickness: 3, align: 'center',
-        wordWrap: { width: width - 32 }, maxLines: 3, padding: { x: 8, y: 4 }
-      }).setOrigin(0.5));
     }
-    this.time.delayedCall(3000, () => {
+    const resultDisplayMs = Math.max(this.zabutonThrowStarted ? 5000 : 3000, statsNotice ? 5000 : 0);
+    this.time.delayedCall(resultDisplayMs, () => {
       if (this._cleaned || !this.cameras || !this.cameras.main) return;
       const camera = this.cameras.main;
       // Register the event before starting the fade and keep a timeout fallback:

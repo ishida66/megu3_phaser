@@ -30,6 +30,8 @@ const calendarDaysBetween = (startDay, endDay = localCalendarDay()) => {
 };
 let GAME_ATTRIBUTES_IS_NEW_PLAYER = false;
 const DEFAULT_GAME_ATTRIBUTES = {
+  farmCrop: null,
+  ryokan: null,
   pendingItemRewards: [],
   loginBonus: { campaignId: "", claimed: 0, lastClaimDay: "" },
   birthday: localCalendarDay(), lastAccessed: '', health: 1000, max_health: 1000,
@@ -38,7 +40,7 @@ const DEFAULT_GAME_ATTRIBUTES = {
   charge: 0, lastDailyChargeDay: '', allowEvolution: true, petId: 'ID1', shiny: false, bg: 0, furn: [], userName: '', petName: '', personalMessage: '', hideFromDiscovery: false,
   hobby: 'making a new MEGU game.', stress: '', stressAction: '', stressNextAt: 0, stressPetCount: 0, gold: 1000, food_store: [], furniture_store: [], furniture_shop_stock: {}, unlocked_backgrounds: [], accessories: [], accessory: { id: '', poses: {} },
   elixir: 0, voltamin: 0, voltaminLite: 0, betaVoltamin: 0, superVoltamin: 0, devoMedicine: 0, superDevoMedicine: 0, rainbowZ: 0, regularFlightTicket: 0, goldenFlightTicket: 0,
-  pastPetIds: [], sumoCareer: { rankIndex: 0, rankPoints: 0, archetype: '', promotion: null, wins: 0, losses: 0, ozekiDefeats: 0 },
+  pastPetIds: [], pastShinyPetIds: [], sumoCareer: { rankIndex: 0, rankPoints: 0, archetype: '', promotion: null, wins: 0, losses: 0, ozekiDefeats: 0 },
   sumoCharacterStats: {}, sumoTrainingLastFreeDay: '', sumoTrainingFreeCount: 0, race_skill: 'explosive_start', lastBossRaceDay: '',
   satiety: 500, max_satiety: 1000, hygiene: 100, hygieneLastUpdatedAt: '', clean: 100, cleanLastUpdatedAt: '', friendship: 999999, max_friendship: 999999,
   satisfaction: 'planting tomatoes.', honor: 0, honorUnlockedIndex: 0, honorSelectedIndex: 0, honorCompetitionBonus: 0, sumoHonorHighestRankIndex: 0, sumoHonorTopClassAwarded: false, sumoHonorDaiYokozunaAwarded: false, jockeyHonorClasses: [], jockeyHonorTopClassAwarded: false, jockeyHonorBossAwarded: false, ballTossMaxRecord: 0, jumpRopeMaxRecord: 0, hobbyNextChangeAt: 0
@@ -149,7 +151,7 @@ function loadGameAttributes() {
     attributes.accessories = attributes.accessories.filter(item => item && item.id != null && String(item.id) !== '')
       .map(item => ({ ...item, id: String(item.id), poses: item.poses && typeof item.poses === 'object' && !Array.isArray(item.poses) ? item.poses : {} }));
     attributes.accessory = attributes.accessories[0] || { id: '', poses: {} };
-    attributes.stressAction = ['pet8','eat','bath','buyFurniture','sumo','jumpRope','ballToss','jockey','inviteFriend','visitFriend'].includes(String(attributes.stressAction || '')) ? String(attributes.stressAction) : '';
+    attributes.stressAction = ['pet8','eat','bath','buyFurniture','sumo','jumpRope','ballToss','jockey','surf','inviteFriend','visitFriend'].includes(String(attributes.stressAction || '')) ? String(attributes.stressAction) : '';
     attributes.stressNextAt = Number.isFinite(Number(attributes.stressNextAt)) ? Math.max(0, Number(attributes.stressNextAt)) : 0;
     attributes.stressPetCount = Number.isFinite(Number(attributes.stressPetCount)) ? Math.max(0, Math.trunc(Number(attributes.stressPetCount))) : 0;
     attributes.stress = attributes.stressAction ? String(attributes.stress || '') : '';
@@ -187,7 +189,27 @@ function enqueueMeguItemRewards(rewards, options = {}) {
   GAME_ATTRIBUTES.pendingItemRewards = pending.concat((rewards || []).map(reward => ({ ...reward, ...options })));
   persistGameAttributes();
 }
+// Lifetime discovery history is independent of the currently equipped form.
+function recordMeguDiscovery(attributes = GAME_ATTRIBUTES) {
+  const normalize = id => /^ID(?:X)?(\d+)$/i.test(String(id)) ? `ID${Number(String(id).match(/\d+/)[0])}` : null;
+  const normal = new Set((Array.isArray(attributes.pastPetIds) ? attributes.pastPetIds : []).map(normalize).filter(Boolean));
+  const shiny = new Set((Array.isArray(attributes.pastShinyPetIds) ? attributes.pastShinyPetIds : []).map(normalize).filter(Boolean));
+  // Existing competition records are created for owned forms, not opponents.
+  for (const key of Object.keys(attributes.sumoCharacterStats || {})) {
+    const match = key.match(/^(ID\d+):(normal|shiny)$/i);
+    if (!match) continue;
+    const id = normalize(match[1]);
+    normal.add(id);
+    if (match[2].toLowerCase() === 'shiny') shiny.add(id);
+  }
+  const current = normalize(attributes.petId);
+  if (current) { normal.add(current); if (attributes.shiny === true) shiny.add(current); }
+  for (const id of shiny) normal.add(id);
+  attributes.pastPetIds = [...normal];
+  attributes.pastShinyPetIds = [...shiny];
+}
 function persistGameAttributes() {
+  recordMeguDiscovery();
   try { localStorage.setItem(GAME_ATTRIBUTES_KEY, JSON.stringify(GAME_ATTRIBUTES)); } catch (e) {}
   scheduleMeguCloudSave();
 }

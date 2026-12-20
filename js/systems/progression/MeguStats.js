@@ -1,6 +1,6 @@
 /* MeguStats: Main-scene methods extracted from game.js. */
 Object.assign(Main.prototype, {
-    refreshLocalizedData() {
+refreshLocalizedData() {
       const nameMap = rows => {
         const map = new Map();
         (rows || []).forEach(item => {
@@ -94,7 +94,7 @@ Object.assign(Main.prototype, {
       if (this.fOpen) this.updateFurnitureMenu();
       if (this.foodOpen) this.updateFoodMenu();
     },
-    toggleLanguage() {
+toggleLanguage() {
       this.language = this.language === 'ja' ? 'en' : 'ja';
       try { localStorage.setItem('tama.language', this.language); } catch (e) {}
       if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = 'en';
@@ -106,7 +106,7 @@ Object.assign(Main.prototype, {
       if (this.volumeLabel) this.volumeLabel.setText(this.uiText('BGM volume'));
       if (this.sfxLabel) this.sfxLabel.setText(this.uiText('SFX volume'));
     },
-    healthStatusText(value = GAME_ATTRIBUTES.health) {
+healthStatusText(value = GAME_ATTRIBUTES.health) {
       const entries = this.statsStringOptions && this.statsStringOptions.health || [];
       if (!entries.length) return String(value ?? '');
       const health = Phaser.Math.Clamp(Number(value) || 0, 0, 1000);
@@ -116,7 +116,7 @@ Object.assign(Main.prototype, {
       const index = Math.min(entries.length - 1, Math.floor((health / 1000) * entries.length));
       return entries[index];
     },
-    baseStatsValuesForPage() {
+baseStatsValuesForPage() {
       const a = this.currentGameAttributeSnapshot();
       if (this.baseStatsPage === 1) {
         const honorOptions = this.statsStringOptions && this.statsStringOptions.honor || [];
@@ -128,7 +128,7 @@ Object.assign(Main.prototype, {
       const electricityByCharge = [0, 40, 80, 99];
       return [this.healthStatusText(a.health), `${electricityByCharge[charge]} W`, String(a.hobby ?? ''), String(a.myboom ?? ''), `${(Math.trunc((Number(a.weight) || 0) * 100) / 100).toFixed(2)} kgs`, String(a.stress || this.stressActionLabel(a.stressAction) || 'is bone lazy')];
     },
-    refreshBaseStatsValues() {
+refreshBaseStatsValues() {
       if (!this.baseStatsValueObjects || !this.baseStatsValueObjects.length) return;
       const values = this.baseStatsValuesForPage();
       this.baseStatsValueObjects.forEach((valueObject, index) => {
@@ -143,7 +143,7 @@ Object.assign(Main.prototype, {
         }
       });
     },
-    initializeFriendshipProgress() {
+initializeFriendshipProgress() {
       let level = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.level) || 0));
       let friendship = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.friendship) || 0));
       // The old save's 999999/999999 values were placeholders, not earned points.
@@ -161,7 +161,7 @@ Object.assign(Main.prototype, {
       GAME_ATTRIBUTES.max_friendship = requirement;
       persistGameAttributes();
     },
-    addFriendship(amount, source = 'interaction') {
+addFriendship(amount, source = 'interaction') {
       const gain = Math.max(0, Number(amount) || 0);
       if (!gain) return 0;
       const previousLevel = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.level) || 0));
@@ -253,12 +253,12 @@ Object.assign(Main.prototype, {
       persistGameAttributes();
       return levelsGained;
     },
-    updateCurrentMeguMaxFriendship() {
+updateCurrentMeguMaxFriendship() {
       const level = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.level) || 0));
       GAME_ATTRIBUTES.max_friendship = this.getFriendshipRequirement(level);
       GAME_ATTRIBUTES.friendship = Math.max(0, Math.floor(Number(GAME_ATTRIBUTES.friendship) || 0));
     },
-    updateCurrentMeguMaxSatiety() {
+updateCurrentMeguMaxSatiety() {
       const activeMegu = (this.characterDefs || [])[getCharacterIndex(this.characterDefs)] || {};
       const characterSize = Number(activeMegu.character_size);
       if (!Number.isFinite(characterSize) || characterSize <= 0) return;
@@ -275,7 +275,7 @@ Object.assign(Main.prototype, {
         GAME_ATTRIBUTES.satiety = Math.round(Phaser.Math.Clamp(Number(GAME_ATTRIBUTES.satiety) || 0, 0, maxSatiety));
       }
     },
-    updateCurrentHonor() {
+updateCurrentHonor() {
       const level = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.level) || 0));
       const furnitureRows = Array.isArray(this.furnitureDescriptionRows) ? this.furnitureDescriptionRows : [];
       const furniturePricesById = new Map();
@@ -377,7 +377,7 @@ Object.assign(Main.prototype, {
       }
       return GAME_ATTRIBUTES.honor;
     },
-    updateGameAttributeDisplay() {
+updateGameAttributeDisplay() {
       GAME_ATTRIBUTES.max_health = 1000;
       GAME_ATTRIBUTES.health = Math.round(Phaser.Math.Clamp(Number(GAME_ATTRIBUTES.health) || 0, 0, 1000));
       this.updateCurrentMeguMaxSatiety();
@@ -406,7 +406,7 @@ Object.assign(Main.prototype, {
       if (this.updateVoltageIcon) this.updateVoltageIcon();
       persistGameAttributes();
     },
-    applyCurrentMeguWeightBounds() {
+applyCurrentMeguWeightBounds() {
       const def = (this.characterDefs || [])[getCharacterIndex(this.characterDefs)] || {};
       const minWeight = Number(def.min_weight);
       const maxWeight = Number(def.max_weight);
@@ -420,106 +420,12 @@ Object.assign(Main.prototype, {
       persistGameAttributes();
       this.updateGameAttributeDisplay();
     },
-    playDailyChargeAnimation() {
-      const textureKeys = ['daily-powercharge-0', 'daily-powercharge-1'];
-      if (!textureKeys.every(key => this.textures.exists(key))) {
-        console.warn('[MEGU] Daily charge animation textures are not loaded:', textureKeys);
-        return;
-      }
-  
-      // Clean up any interrupted/previous run before creating this sequence.
-      const previous = this.dailyChargeAnimationRun;
-      if (previous) previous.cleanup();
-  
-      // Center both overlays within the main 640x642 gameplay area.
-      const chargeCenterX = W / 2;
-      const chargeCenterY = PLAY_AREA_H / 2;
-      const first = this.add.image(chargeCenterX, chargeCenterY, textureKeys[0])
-        .setOrigin(0.5).setScale(1).setAlpha(0)
-        .setScrollFactor(0).setDepth(10000);
-      const second = this.add.image(chargeCenterX, chargeCenterY, textureKeys[1])
-        .setOrigin(0.5).setScale(1).setAlpha(0)
-        .setScrollFactor(0).setDepth(10001);
-  
-      const run = {
-        images: [first, second],
-        tweens: [],
-        timers: [],
-        finished: false,
-        cleanup: null
-      };
-      const cleanup = () => {
-        if (run.finished) return;
-        run.finished = true;
-        run.timers.forEach(timer => {
-          if (timer && timer.remove) timer.remove(false);
-          else if (timer && timer.destroy) timer.destroy();
-        });
-        run.tweens.forEach(tween => {
-          if (tween && tween.stop) tween.stop();
-        });
-        this.tweens.killTweensOf(run.images);
-        run.images.forEach(image => {
-          if (image && image.active) image.destroy();
-        });
-        run.timers.length = 0;
-        run.tweens.length = 0;
-        run.images.length = 0;
-        if (this.dailyChargeAnimationRun === run) this.dailyChargeAnimationRun = null;
-      };
-      run.cleanup = cleanup;
-      this.dailyChargeAnimationRun = run;
-  
-      const delay = (duration, callback) => {
-        const timer = this.time.delayedCall(duration, () => {
-          run.timers = run.timers.filter(item => item !== timer);
-          if (!run.finished) callback();
-        });
-        run.timers.push(timer);
-      };
-      const fade = (target, alpha, duration, onComplete) => {
-        const tween = this.tweens.add({
-          targets: target,
-          alpha,
-          duration,
-          ease: 'Linear',
-          onComplete: () => {
-            run.tweens = run.tweens.filter(item => item !== tween);
-            if (!run.finished && onComplete) onComplete();
-          }
-        });
-        run.tweens.push(tween);
-      };
-  
-      // 00 fades in and holds for 1.5s. Start 01's fade-in 75ms
-      // before fading 00 out, creating a slightly staggered crossfade.
-      fade(first, 1, 150, () => {
-        delay(1500, () => {
-          let completed = 0;
-          const onCrossfadeComplete = () => {
-            completed += 1;
-            if (completed === 2) {
-              delay(2000, () => fade(second, 0, 150, () => {
-                const onComplete = run.onComplete;
-                cleanup();
-                if (onComplete) onComplete();
-              }));
-            }
-          };
-          fade(second, 1, 150, onCrossfadeComplete);
-          delay(75, () => fade(first, 0, 150, onCrossfadeComplete));
-        });
-      });
-  
-      // Also release every timer, tween, and image if the scene is shut down.
-      run.shutdownHandler = cleanup;
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
-    },
-    startGameAttributeTracking() {
+startGameAttributeTracking() {
       // Set the first-access birthday only once; every launch refreshes lastAccessed.
       if (!GAME_ATTRIBUTES.birthday) GAME_ATTRIBUTES.birthday = localCalendarDay();
       const recordAccess = () => {
         const now = Date.now();
+        MeguRyokan.collect(this);
         if (GAME_ATTRIBUTES.inDaycare === true) {
           GAME_ATTRIBUTES.lastAccessed = GAME_ATTRIBUTES.cleanLastUpdatedAt = GAME_ATTRIBUTES.hygieneLastUpdatedAt = new Date(now).toISOString();
           persistGameAttributes(); return;
@@ -546,7 +452,7 @@ Object.assign(Main.prototype, {
           }
         }
         const cleanPrevious = Date.parse(GAME_ATTRIBUTES.cleanLastUpdatedAt || '');
-        if (Number.isFinite(cleanPrevious) && now > cleanPrevious) {
+        if (!MeguRyokan.enrolled() && Number.isFinite(cleanPrevious) && now > cleanPrevious) {
           const elapsedCleanMs = now - cleanPrevious;
           const cleanBefore = Phaser.Math.Clamp(Number(GAME_ATTRIBUTES.clean) || 0, 0, 100);
           const timeUntilDirty = cleanBefore > 0 ? cleanBefore / (100 / (18 * 3600000)) : 0;
@@ -563,33 +469,6 @@ Object.assign(Main.prototype, {
         GAME_ATTRIBUTES.hygieneLastUpdatedAt = new Date(now).toISOString();
         GAME_ATTRIBUTES.lastAccessed = new Date(now).toISOString();
         this.updateGameAttributeDisplay();
-      };
-      const checkDailyCharge = () => {
-        if (GAME_ATTRIBUTES.inDaycare === true) return;
-        // Do not award against the temporary local attributes while Supabase
-        // is still loading the authenticated player's cloud save.
-        if (typeof meguCloudReady !== 'undefined' && !meguCloudReady) return;
-        const now = new Date();
-        // One charge per local calendar day, beginning with the first login.
-        // Disabling evolution must not block ordinary daily charging below 3.
-        // At 3, hold the reward until evolution is enabled, rather than
-        // consuming the day or awarding the evolution-triggering fourth charge.
-        const today = localCalendarDay(now);
-        if (GAME_ATTRIBUTES.lastDailyChargeDay === today) return;
-        const currentCharge = Phaser.Math.Clamp(Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0), 0, 4);
-        if (GAME_ATTRIBUTES.allowEvolution === false && currentCharge >= 3) return;
-        // At three charges, the natural daily reward MUST reach four and
-        // start evolution. Only an already pending fourth charge blocks a
-        // second daily award.
-        if (currentCharge >= 4) {
-          this.addEvolutionCharge(0); // Resume an interrupted evolution.
-          return;
-        }
-        // Award first, then mark the day as claimed. Medicine has its own
-        // capped path and must never be used for this daily reward.
-        this.addEvolutionCharge(1);
-        GAME_ATTRIBUTES.lastDailyChargeDay = today;
-        persistGameAttributes();
       };
       const checkMyboomRotation = () => {
         if (GAME_ATTRIBUTES.inDaycare === true) return;
@@ -644,7 +523,7 @@ Object.assign(Main.prototype, {
       };
       // Charging Room can claim an unclaimed daily reward as soon as the
       // player enables charging, without waiting for the polling interval.
-      this.checkDailyCharge = checkDailyCharge;
+      const checkDailyCharge = () => this.checkDailyCharge();
       // Expose wall-clock reconciliation so returning from a suspended tab can
       // catch up immediately instead of waiting for the next throttled interval.
       this.reconcileBackgroundTime = () => {
@@ -667,7 +546,7 @@ Object.assign(Main.prototype, {
         this.hobbyRotationInterval = null;
       });
     },
-    initializeBaseStatsPanel() {
+initializeBaseStatsPanel() {
       // Stats panel occupies y=644..844.
       this.baseStats = null;
       if (this.textures.exists('base-stats')) {
@@ -729,7 +608,7 @@ Object.assign(Main.prototype, {
         updateBaseStatsPageDots();
         this.baseStatsSwipeStart = null;
         this.input.on('pointerdown', pointer => {
-          if (GAME_ATTRIBUTES.inDaycare === true || this.chargingRoomActive || this.chargingRoomClosing || this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing || this.messageBoardUi || this.visitingHouse || this.friendHouseTransition) { this.baseStatsSwipeStart = null; return; }
+          if (GAME_ATTRIBUTES.inDaycare === true || this.chargingRoomActive || this.chargingRoomClosing || this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.farmRoomActive || this.farmRoomClosing || this.daycareRoomActive || this.daycareRoomClosing || this.messageBoardUi || this.visitingHouse || this.friendHouseTransition) { this.baseStatsSwipeStart = null; return; }
           if (pointer.y >= 644 && pointer.y <= 844 && !this.footerMenuOpen && !this.editMode) {
             this.baseStatsSwipeStart = { x: pointer.x, y: pointer.y, id: pointer.id };
           } else {
@@ -737,7 +616,7 @@ Object.assign(Main.prototype, {
           }
         });
         this.input.on('pointerup', pointer => {
-          if (GAME_ATTRIBUTES.inDaycare === true || this.chargingRoomActive || this.chargingRoomClosing || this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing || this.messageBoardUi || this.visitingHouse || this.friendHouseTransition) { this.baseStatsSwipeStart = null; return; }
+          if (GAME_ATTRIBUTES.inDaycare === true || this.chargingRoomActive || this.chargingRoomClosing || this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.farmRoomActive || this.farmRoomClosing || this.daycareRoomActive || this.daycareRoomClosing || this.messageBoardUi || this.visitingHouse || this.friendHouseTransition) { this.baseStatsSwipeStart = null; return; }
           const start = this.baseStatsSwipeStart;
           this.baseStatsSwipeStart = null;
           if (!start || (start.id !== undefined && pointer.id !== undefined && start.id !== pointer.id)) return;
@@ -782,5 +661,5 @@ Object.assign(Main.prototype, {
         // Lower-left stats-cell taps are handled by the stats panel pointerup listener above.
         // Honor title is selectable up to the highest title unlocked by the calculated score.
       }
-    },
+    }
 });

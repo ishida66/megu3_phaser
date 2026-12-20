@@ -5,10 +5,10 @@ window.SurfMode = class SurfMode extends Phaser.Scene {
   preload() {
     this.load.on('loaderror', file => { if (file.key === 'surf-bgm') console.error('[Surf] Audio load failed:', file.src || file.url); });
     if (!this.cache.audio.exists('surf-bgm')) this.load.audio('surf-bgm', 'assets/sound/bgm/tunetank_surfrock.mp3');
-    if (!this.textures.exists('surf-board')) this.load.image('surf-board','assets/minigame/surfboard.png');
+    if (!this.textures.exists('surf-board')) this.load.image('surf-board','assets/minigame/surf/surfboard.png');
     for (const i of [1,2]) {
       const key=`surf-background-${i}`;
-      if (!this.textures.exists(key)) this.load.image(key,`assets/minigame/surf_background_${i}@2x.png`);
+      if (!this.textures.exists(key)) this.load.image(key,`assets/minigame/surf/surf_background_${i}@2x.png`);
     }
     this.load.image('surf-close','assets/menus/buttons/btn_close@2x.png');
     if (!this.textures.exists(this.def.id)) this.load.atlas(this.def.id,this.def.image,this.def.json);
@@ -40,7 +40,7 @@ window.SurfMode = class SurfMode extends Phaser.Scene {
     if (this.textures.exists('surf-board')) {
       this.board=this.add.image(30,-15,'surf-board').setOrigin(.5,0).setDepth(3);
     } else {
-      console.error('[Surf] Missing assets/minigame/surfboard.png');
+      console.error('[Surf] Missing assets/minigame/surf/surfboard.png');
       this.board=this.add.graphics().setPosition(30,-10).setDepth(3); this.board.fillStyle(0xffd36b).fillEllipse(0,0,105,15); this.board.lineStyle(2,0xc18a39).strokeEllipse(0,0,105,15);
     }
     try { this.renderer=new MeguRenderer(this,{atlasKey:this.def.id,x:0,y:-5,shadow:false,depth:4,autoUpdate:false}); }

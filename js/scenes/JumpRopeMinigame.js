@@ -1,7 +1,7 @@
 // Phaser scene module. Loaded after js/game.js and before js/boot.js.
 class JumpRopeMinigame extends Phaser.Scene {
   constructor() { super({ key: 'JumpRopeMinigame' }); }
-  init(data = {}) { this.entryPlayerMeguDef = data.playerMeguDef || null; this.objects = []; this.score = 0; this.misses = 0; this.ended = false; this.returned = false; this._jumpRopeCleaned = false; this._quitRequestedAt = 0; this._returnSequenceStarted = false; this.isJumping = false; this.lastJumpAt = -1000; this.ropePhase = 0; this.ropeSpeed = 1.8; this.baseRopeSpeed = 1.8; this.baseJumpDuration = 520; this.currentJumpDuration = 520; this.successfulJumpsForSpeed = 0; this.pendingHygieneCost = 0; this.started = false; this.stressGameCompleted = false; }
+  init(data = {}) { this.entryPlayerMeguDef = data.playerMeguDef || null; this.objects = []; this.score = 0; this.misses = 0; this.ended = false; this.returned = false; this._jumpRopeCleaned = false; this._quitRequestedAt = 0; this._returnSequenceStarted = false; this.isJumping = false; this.lastJumpAt = -1000; this.ropePhase = 0; this.ropeSpeed = 1.8; this.baseRopeSpeed = 1.8; this.baseJumpDuration = 520; this.currentJumpDuration = 520; this.successfulJumpsForSpeed = 0; this.pendingHygieneCost = 0; this._normalHygieneCostApplied = false; this.previousRawRopePhase = undefined; this.currentJumpWasSuccess = false; this.lastScoredCycle = -1; this.started = false; this.stressGameCompleted = false; }
   preload() {
     this.load.json('megu-menu-jump_rope', 'js/config/menus/jump_rope.json');
     this.load.image('jumprope-bg', 'assets/background/ID1001@2x.png');
@@ -89,13 +89,15 @@ class JumpRopeMinigame extends Phaser.Scene {
     this.triesHearts.forEach((heart, index) => heart.setVisible(index < remaining));
   }
   tryJump() {
-    if (this.ended) return;
+    if (this.ended || this.isJumping || this.misses >= 3) return;
     if (!this.started) { this.started = true; this.status.setText('Tap / click or press SPACE to jump'); return; }
-    // Every click triggers a jump. Timing only determines whether it counts as a miss.
+    // Accept only one input per airborne jump.
     const rawPhase = ((this.ropeAngle % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
     const frameStep = (Math.PI*2) / this.ropeFrameCount;
     const phase = Math.round(rawPhase / frameStep) * frameStep;
     const distance = Math.abs(phase - Math.PI/2);
+    const cycle = Math.floor(this.ropeAngle / (Math.PI * 2));
+    if (distance < this.ropeHitWindow && this.lastScoredCycle === cycle) return;
     const success = distance < this.ropeHitWindow;
     // Immediately clear the pre-jump anticipation pose when input is accepted.
     // Do this before starting the jump so the crouch/bounce cannot linger for a frame.
@@ -113,6 +115,7 @@ class JumpRopeMinigame extends Phaser.Scene {
     this.currentJumpWasSuccess = success;
     this.missUntil = 0;
     if (success) {
+      this.lastScoredCycle = cycle;
       this.successfulJumpThisCycle = true;
       this.score++;
       this.status.setText('Nice jump!');
@@ -123,12 +126,13 @@ class JumpRopeMinigame extends Phaser.Scene {
       this.updateTriesHud();
       this.status.setText('Missed! Jumping anyway…');
       try { this.sound.play('jumprope-miss',{volume:.75}); } catch(e) {}
-      if (this.misses >= 3) this.finishAfterMiss = true;
+      if (this.misses >= 3) { this.finish(); return; }
     }
   }
   update(time, delta) {
     if (this.ended) return;
     if (this.spaceKey && Phaser.Input.Keyboard.JustDown(this.spaceKey)) { if (!this.started) { this.started = true; this.status.setText('Tap / click or press SPACE to jump'); } else this.tryJump(); }
+    if (this.ended) return;
     if (this.started) this.ropeAngle += delta / 1000 * this.ropeSpeed;
     const rawRopePhase = ((this.ropeAngle % (Math.PI*2)) + 2*Math.PI) % (2*Math.PI);
     const frameStep = (Math.PI*2) / this.ropeFrameCount;
@@ -145,7 +149,7 @@ class JumpRopeMinigame extends Phaser.Scene {
           this.meguRenderer?.setState(MeguRenderer.STATES.WORRIED);
           this.missUntil = time + Math.min(500, 500 * (1.8 / Math.max(0.1, this.ropeSpeed)));
           try { this.sound.play('jumprope-miss', { volume: .75 }); } catch (e) {}
-          if (this.misses >= 3) this.finishAfterMiss = true;
+          if (this.misses >= 3) { this.finish(); return; }
         }
         this.successfulJumpThisCycle = false;
         this.lastMissCycle = cycle;
@@ -160,7 +164,7 @@ class JumpRopeMinigame extends Phaser.Scene {
       if (time >= this.jumpUntil) { this.isJumping = false; if (this.currentJumpWasSuccess) { this.successfulJumpsForSpeed++; this.currentJumpWasSuccess = false; /* Apply exercise costs and increase speed only after each fifth successful jump animation has fully completed. */ if (this.successfulJumpsForSpeed % 5 === 0) { const weightRange = Math.max(0, (Number(GAME_ATTRIBUTES.max_weight) || 0) - (Number(GAME_ATTRIBUTES.min_weight) || 0)); applyExerciseCost(weightRange * 0.02, 0.10, this.mainScene); this.pendingHygieneCost++; this.ropeSpeed = Math.min(10.0, this.ropeSpeed + 0.8); } } if (this.missAfterJump) { this.meguRenderer?.setState(MeguRenderer.STATES.WORRIED); this.missUntil = time + Math.min(500, 500 * (1.8 / Math.max(0.1, this.ropeSpeed))); this.missAfterJump = false; } else { this.meguRenderer?.setState(MeguRenderer.STATES.STANDING_1); } }
     }
     // Keep the fail pose for its full 0.5s, then restore the minigame idle pose.
-    if (!this.isJumping && this.missUntil && time >= this.missUntil) { this.meguRenderer?.setState(MeguRenderer.STATES.STANDING_1); this.missUntil = 0; if (this.finishAfterMiss) { this.finish(); return; } }
+    if (!this.isJumping && this.missUntil && time >= this.missUntil) { this.meguRenderer?.setState(MeguRenderer.STATES.STANDING_1); this.missUntil = 0;  }
     // Rope ends stay pinned to the left and right edges. The center sweeps
     // through a broad arc; draw it in front while descending and behind while rising.
     const jumpDistance = Math.abs(phase - Math.PI/2);
@@ -237,6 +241,15 @@ class JumpRopeMinigame extends Phaser.Scene {
       try { this.mainScene?.updateCurrentHonor?.(); this.mainScene?.updateGameAttributeDisplay?.(); } catch (e) {}
     }
     this.ended = true;
+    this.isJumping = false;
+    this.jumpUntil = 0;
+    this.missUntil = 0;
+    this.missAfterJump = false;
+    this.currentJumpWasSuccess = false;
+    this.ropeApproachMarker?.setVisible(false);
+    this.meguRenderer?.setJumpHeight(0, 0);
+    this.meguRenderer?.setPosition(this.centerX, this.baseY);
+    this.meguRenderer?.setScale(this.meguBaseScaleX, this.meguBaseScaleY);
     if (!this._normalHygieneCostApplied) { this._normalHygieneCostApplied = true; applyHygieneCost(this.pendingHygieneCost || 0, this.mainScene); }
     // Hold the dedicated ID{id}_9 pose throughout the normal result sequence.
     try { if (this.meguRenderer) this.meguRenderer.setState(MeguRenderer.STATES.VERY_SAD); } catch (e) {}

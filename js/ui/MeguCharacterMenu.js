@@ -1,6 +1,6 @@
 /* MeguCharacterMenu: Main-scene methods extracted from game.js. */
 Object.assign(Main.prototype, {
-    openSuperEvolutionMenu() {
+openSuperEvolutionMenu() {
       // Super Evolution requires one Super Voltamin. Check before opening the picker.
       if (Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.superVoltamin) || 0)) <= 0) {
         this.showTopMessage('You need Super Voltamin');
@@ -9,7 +9,7 @@ Object.assign(Main.prototype, {
       this.toggleMenu(true);
       return !!this.menuOpen;
     },
-    loadCharacterThumbnailAtlases() {
+loadCharacterThumbnailAtlases() {
       if (this.characterThumbnailLoadPending) return;
       const atlases = ART.characterThumbnailAtlases;
       const pending = atlases.filter(atlas => !this.textures.exists(atlas.key));
@@ -84,7 +84,7 @@ Object.assign(Main.prototype, {
       pending.forEach(atlas => this.load.image(atlas.key, atlas.image));
       if (!this.load.isLoading()) this.load.start();
     },
-    releaseCharacterThumbnailAtlases() {
+releaseCharacterThumbnailAtlases() {
       // Preview GameObjects are destroyed by toggleMenu before this is called.
       ART.characterThumbnailAtlases.forEach(atlas => {
         // Use the same live-reference guard as food/furniture/background assets.
@@ -92,7 +92,7 @@ Object.assign(Main.prototype, {
       });
       this.characterThumbnailById = new Map();
     },
-    toggleMenu(open, options = null) {
+toggleMenu(open, options = null) {
       if (open) {
         if (!this.openStandardPicker('menuOpen')) return;
         this.characterMenuBgmShouldResume = !!(this.audioUnlocked || (this.bgmSound && this.bgmSound.isPlaying));
@@ -167,7 +167,7 @@ Object.assign(Main.prototype, {
       }
       this.characterMenuMode = null;
     },
-    buildCharacterMenu() {
+buildCharacterMenu() {
       this.characterScrollbarScope?.destroy();
       this.characterScrollbarScope = this.createUiResourceScope();
       const add = (o, depth = 20) => {
@@ -249,7 +249,7 @@ Object.assign(Main.prototype, {
       this.charCancelButton = buttonHitbox(478, 633, 65, 49, () => this.toggleMenu(false));
       this.updateCharacterMenu();
     },
-    updateCharacterMenu() {
+updateCharacterMenu() {
       if (!this.menuOpen || !this.charRowsUI.length) return;
       // The Charging Room occupies depth 50000+. Picker objects that are created
       // asynchronously after its initial depth lift must use the same offset.
@@ -331,67 +331,8 @@ Object.assign(Main.prototype, {
         this.charSelectButton.setAlpha(canSelect ? 0.24 : 0.001);
       }
     },
-    normalizeMeguId(value) {
-      return String(value == null ? '' : value)
-        .replace(/^ID/i, '').replace(/\D/g, '').replace(/^0+/, '') || '0';
-    },
-    findCharacterIndexById(id) {
-      const wanted = this.normalizeMeguId(id);
-      return (this.characterDefs || []).findIndex(def => this.normalizeMeguId(def && def.id) === wanted);
-    },
-    recordMeguIdHistory(...ids) {
-      const history = Array.isArray(GAME_ATTRIBUTES.pastPetIds) ? GAME_ATTRIBUTES.pastPetIds.slice() : [];
-      const seen = new Set(history.map(value => String(value).toUpperCase()));
-      ids.forEach(value => {
-        const id = String(value == null ? '' : value).trim();
-        if (!id) return;
-        const key = id.toUpperCase();
-        if (!seen.has(key)) { history.push(id); seen.add(key); }
-      });
-      GAME_ATTRIBUTES.pastPetIds = history;
-      return history;
-    },
-    switchMeguById(id, reason = 'character change', cost = {}) {
-      const nextIndex = this.findCharacterIndexById(id);
-      if (nextIndex < 0) {
-        console.warn(`[MEGU] Cannot ${reason}: character ID ${id} is not available in the loaded character roster.`);
-        return false;
-      }
-      const nextDef = this.characterDefs[nextIndex];
-      const nextId = String(nextDef.id);
-      const currentDef = this.characterDefs[getCharacterIndex(this.characterDefs)] || null;
-      if (currentDef && this.normalizeMeguId(currentDef.id) === this.normalizeMeguId(nextId)) return false;
-  
-      // Evolution and devolution use the dedicated 17-second transformation scene.
-      if (reason === 'evolve' || reason === 'devolve' || reason === 'superDevolve') {
-        return this.startEvolutionTransition(nextIndex, reason, cost);
-      }
-  
-      this.characterMenuBgmShouldResume = !!(this.audioUnlocked || (this.bgmSound && this.bgmSound.isPlaying));
-      this.pendingCharacterBgmResume = true;
-      if (this.bgmSound && this.bgmSound.isPlaying) this.bgmSound.stop();
-      if (this.characterChangingSound && this.characterChangingSound.isPlaying) this.characterChangingSound.stop();
-      if (this.characterCompleteSound) this.playMenuSound(this.characterCompleteSound, this.sfxVolume);
-  
-      this.recordMeguIdHistory(currentDef && currentDef.id, nextId);
-      carryMeguCompetitionProgress(GAME_ATTRIBUTES.petId, GAME_ATTRIBUTES.shiny === true, nextId, false);
-      GAME_ATTRIBUTES.petId = nextId;
-      GAME_ATTRIBUTES.shiny = false;
-      this.applyCurrentMeguWeightBounds();
-      save();
-      this.updateGameAttributeDisplay();
-  
-      if (this.meguRenderer) this.meguRenderer.setBodyVisible(false);
-      if (this.meguRenderer) this.meguRenderer.setEyesVisible(false);
-      this.requestCharacterAtlas(nextDef, true);
-      if (this.textures.exists(nextId) && this.pendingCharacterBgmResume && this.activeCharacterTextureKey !== nextId) {
-        this.pendingCharacterBgmResume = false;
-        this.resumeBgmAfterCharacterMenu();
-      }
-      return true;
-    },
-    applyCharacterSelection() {
-      if (this.charSelected < 0 || !this.characterDefs[this.charSelected]) return;
+applyCharacterSelection() {
+      if (this.medicineConfirmationObjects || this.charSelected < 0 || !this.characterDefs[this.charSelected]) return;
       const selectedId = String(this.characterDefs[this.charSelected].id);
       const isSuperDevolution = this.characterMenuMode === 'superDevolution';
       if (isSuperDevolution) {
@@ -403,8 +344,12 @@ Object.assign(Main.prototype, {
         }
         // Close the picker first; toggleMenu(false) restores the complete roster
         // so the normal evolution transition can resolve the selected ID.
-        this.toggleMenu(false);
-        this.switchMeguById(selectedId, 'superDevolve', { itemKey: 'superDevoMedicine' });
+        const commit = () => {
+          this.toggleMenu(false);
+          this.switchMeguById(selectedId, 'superDevolve', { itemKey: 'superDevoMedicine' });
+        };
+        if (this.chargingRoomActive) this.confirmChargingAction('super devolve', 'superDevoMedicine', 'Super Devolution Medicine', commit);
+        else commit();
         return;
       }
   
@@ -412,19 +357,24 @@ Object.assign(Main.prototype, {
       if (actualIndex < 0) return;
       const currentDef = this.characterDefs[getCharacterIndex(this.characterDefs)] || null;
       const changed = !currentDef || String(currentDef.id) !== selectedId;
-      this.toggleMenu(false);
-      if (!changed) return;
+      if (!changed) { this.toggleMenu(false); return; }
   
       // Super Evolution consumes one Super Voltamin only after a different
       // character successfully completes the transformation.
       const superVoltamin = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.superVoltamin) || 0));
       if (superVoltamin <= 0) {
+        this.toggleMenu(false);
         this.showTopMessage('You need Super Voltamin');
         return;
       }
-      this.switchMeguById(selectedId, 'evolve', { itemKey: 'superVoltamin' });
+      const commit = () => {
+        this.toggleMenu(false);
+        this.switchMeguById(selectedId, 'evolve', { itemKey: 'superVoltamin' });
+      };
+      if (this.chargingRoomActive) this.confirmChargingAction('super evolve', 'superVoltamin', 'Super Voltamin', commit);
+      else commit();
     },
-    pop(txt, x, y, color) {
+pop(txt, x, y, color) {
       x = this.pet.x + (x - W / 2);
       y = Number.isFinite(Number(y)) ? Number(y) : this.pet.y - 100;
       const t = this.add.text(x, y, txt, { fontFamily: 'sans-serif', fontSize: '36px', color: color || '#ff5c8a' }).setOrigin(0.5).setDepth(3);

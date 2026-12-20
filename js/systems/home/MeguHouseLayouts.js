@@ -1,6 +1,6 @@
 /* MeguHouseLayouts: Main-scene methods extracted from game.js. */
 Object.assign(Main.prototype, {
-    readHouseLayoutSlots() {
+readHouseLayoutSlots() {
       try {
         const parsed = JSON.parse(localStorage.getItem(HOUSE_LAYOUTS_KEY) || '[]');
         return Array.from({ length: HOUSE_LAYOUT_SLOT_COUNT }, (_, index) => {
@@ -12,7 +12,7 @@ Object.assign(Main.prototype, {
         return Array(HOUSE_LAYOUT_SLOT_COUNT).fill(null);
       }
     },
-    writeHouseLayoutSlots(slots) {
+writeHouseLayoutSlots(slots) {
       try {
         localStorage.setItem(HOUSE_LAYOUTS_KEY, JSON.stringify(slots));
         return true;
@@ -21,7 +21,7 @@ Object.assign(Main.prototype, {
         return false;
       }
     },
-    makeHouseLayoutSnapshot() {
+makeHouseLayoutSnapshot() {
       return new Promise((resolve, reject) => {
         const capture = image => {
           try {
@@ -45,7 +45,7 @@ Object.assign(Main.prototype, {
         } catch (error) { reject(error); }
       });
     },
-    downloadHouseLayoutFile(layout, slotIndex) {
+downloadHouseLayoutFile(layout, slotIndex) {
       try {
         const blob = new Blob([JSON.stringify(layout, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -60,12 +60,12 @@ Object.assign(Main.prototype, {
         console.warn('Could not export house layout file:', error);
       }
     },
-    validateHouseLayout(layout) {
+validateHouseLayout(layout) {
       if (!layout || layout.format !== 'kawaii-pet-megu-house-layout' || layout.version !== 1 || !Array.isArray(layout.furn)) return false;
       if (!layout.backgroundId || !BG.some(item => String(item.id) === String(layout.backgroundId))) return false;
       return layout.furn.every(item => item && typeof item === 'object' && Number.isFinite(Number(item.x)) && Number.isFinite(Number(item.y)));
     },
-    showLayoutMemoryMessage(message) {
+showLayoutMemoryMessage(message) {
       if (this.layoutMemoryMessage && this.layoutMemoryMessage.active) this.layoutMemoryMessage.destroy();
       this.layoutMemoryMessage = this.add.text(W / 2, 785, message, {
         fontFamily: 'Arial, sans-serif', fontSize: '15px', color: '#fff8df',
@@ -77,7 +77,7 @@ Object.assign(Main.prototype, {
         this.layoutMemoryMessage = null;
       });
     },
-    askHouseLayoutDescription(cardNumber, currentDescription = '') {
+askHouseLayoutDescription(cardNumber, currentDescription = '') {
       // A DOM text field is used because Phaser canvas text cannot accept keyboard input.
       // The overlay stays above the canvas and prevents menu taps while editing.
       return new Promise(resolve => {
@@ -131,7 +131,7 @@ Object.assign(Main.prototype, {
         input.focus();
       });
     },
-    openLayoutMemoryUi(mode) {
+openLayoutMemoryUi(mode) {
       const objects = this.beginFooterMenu({ closePickers: true });
       this.layoutMemoryMode = mode === 'save' ? 'save' : 'load';
       this.layoutMemoryScroll = Phaser.Math.Clamp(this.layoutMemoryScroll || 0, 0, Math.max(0, HOUSE_LAYOUT_SLOT_COUNT - 3));
@@ -260,11 +260,11 @@ Object.assign(Main.prototype, {
       });
       render();
     },
-    refreshLayoutMemoryUi() {
+refreshLayoutMemoryUi() {
       const mode = this.layoutMemoryMode;
       if (mode && this.footerMenuOpen) this.openLayoutMemoryUi(mode);
     },
-    importHouseLayoutFile() {
+importHouseLayoutFile() {
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = '.json,application/json';
@@ -290,22 +290,7 @@ Object.assign(Main.prototype, {
       };
       input.click();
     },
-    addCareMenuHotspot(objects, x, y, width, height, action) {
-      // Care controls are fixed to the canvas, not the scrolling world. Keep
-      // their hit areas in screen space and above the artwork/shade so clicks
-      // always reach the intended action.
-      const zone = this.add.zone(x + width / 2, y + height / 2, width, height)
-        .setScrollFactor(0)
-        .setDepth(34)
-        .setInteractive({ useHandCursor: true });
-      zone.on('pointerdown', (pointer, localX, localY, event) => {
-        if (event && event.stopPropagation) event.stopPropagation();
-        this.handleCareMenuAction(action);
-      });
-      objects.push(zone);
-      return zone;
-    },
-    async applyHouseLayout(layout) {
+async applyHouseLayout(layout) {
       if (!this.validateHouseLayout(layout)) {
         this.showLayoutMemoryMessage('This layout file is invalid or uses an unknown house.');
         return;
@@ -328,6 +313,7 @@ Object.assign(Main.prototype, {
         }
         GAME_ATTRIBUTES.bg = BG.findIndex(item => String(item.id) === String(layout.backgroundId));
         GAME_ATTRIBUTES.furn = JSON.parse(JSON.stringify(layout.furn));
+        GAME_ATTRIBUTES.furn.forEach(object => this.resolveSavedFoodAtlas(object));
         // Food props reference transient food atlases; queue those before the next
         // render so imported layouts do not briefly degrade to fallback sprites.
         const requiredFoodAtlases = new Set(GAME_ATTRIBUTES.furn
@@ -367,5 +353,5 @@ Object.assign(Main.prototype, {
         if (file && file.key === background.key) this.showLayoutMemoryMessage('Could not load the house image.');
       });
       this.load.start();
-    },
+    }
 });

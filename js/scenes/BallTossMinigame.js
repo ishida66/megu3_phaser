@@ -191,14 +191,13 @@ class BallTossMinigame extends Phaser.Scene {
     this.chaseBall(targetX,targetY,flightDuration);
     this.animateArc(startX,startY,targetX,targetY,flightDuration,() => {
       if (this.ended) return;
+      // MEGU never misses. Invalidate any pending chase tick before returning.
+      this.chaseToken = (this.chaseToken || 0) + 1;
       this.ball.setPosition(targetX,targetY);
-      this.playBallTouchSound(); // MEGU makes contact with the ball.
-      if (Phaser.Math.Distance.Between(this.megu.x,this.getMeguCenterY(),targetX,targetY) <= 24) {
-        this.setMeguCenterPosition(targetX,targetY); this.meguRenderer?.setState(MeguRenderer.STATES.STANDING_1);
-        this.throwBack();
-      } else {
-        this.finish();
-      }
+      this.meguRenderer?.setState(MeguRenderer.STATES.STANDING_1);
+      this.setMeguCenterPosition(targetX,targetY);
+      this.playBallTouchSound();
+      this.throwBack();
     },1.5,0.5);
   }
   animateArc(x1,y1,x2,y2,duration,onComplete,scaleStart=0.5,scaleEnd=1.5) {
@@ -235,8 +234,9 @@ class BallTossMinigame extends Phaser.Scene {
     this.status.setText('MEGU is chasing!');
     this.updateDebugStatus();
     let chaseStep = 0;
+    const token = this.chaseToken = (this.chaseToken || 0) + 1;
     const chaseTick = () => {
-      if (this.ended) return;
+      if (this.ended || token !== this.chaseToken || this.awaitingReturn) return;
       const centerY = this.getMeguCenterY();
       const dx = x - this.megu.x, dy = y - centerY;
       const distance = Math.hypot(dx,dy);
@@ -251,7 +251,11 @@ class BallTossMinigame extends Phaser.Scene {
       // Occasionally add a burst so the chase speed is not perfectly uniform.
       const distanceRate = 0.18 * (650 / Math.max(90, flightDuration));
       const speedBurst = Math.random() < 0.28 ? Phaser.Math.FloatBetween(1.2, 1.55) : Phaser.Math.FloatBetween(0.88, 1.12);
-      const stepSize = Math.min(distance * 0.68, distance * distanceRate * speedBurst);
+      // Keep the random chase speed, but guarantee sufficient progress before
+      // the ball arrives, even at high rally speeds.
+      const steps = Math.max(8, Math.round(flightDuration / 55));
+      const remaining = Math.max(1, steps - chaseStep++);
+      const stepSize = Math.min(distance, Math.max(distance / remaining, Math.min(distance * 0.68, distance * distanceRate * speedBurst)));
       this.setMeguCenterPosition(this.megu.x + dx / distance * stepSize, centerY + dy / distance * stepSize);
       this.time.delayedCall(55, chaseTick);
     };

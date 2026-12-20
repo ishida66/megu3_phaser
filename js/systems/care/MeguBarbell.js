@@ -4,7 +4,7 @@ Object.assign(Main.prototype, {
     const renderer = this.meguRenderer;
     if (!this.gymActive || this.gymClosing || !this.pet || !renderer || renderer.destroyed) return;
     if (!this.textures.exists('megu-gym-barbell')) {
-      console.warn('[Gym] Barbell image is not loaded: assets/minigame/barbell@2x.png');
+      console.warn('[Gym] Barbell image is not loaded: assets/gym/barbell@2x.png');
       return;
     }
     this.stopMeguBarbell();

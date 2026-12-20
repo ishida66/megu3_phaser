@@ -12,7 +12,7 @@ Object.assign(Main.prototype, {
     });
   },
 
-  queueFurnitureAnimation(item, startLoading = true) {
+  queueFurnitureAnimation(item, startLoading = true, loader = this.load) {
     if (!item || !item.animation || !item.animation.list || !item.animation.list.length) return;
     const atlasKey = item.animationAtlasKey || `furniture-animation-atlas-${item.id}`;
     const animKey = item.animationKey || `furniture-animation-${item.id}`;
@@ -27,7 +27,7 @@ Object.assign(Main.prototype, {
     this.furnitureAnimationPendingKeys.add(atlasKey);
     const cleanup = () => {
       this.furnitureAnimationPendingKeys.delete(atlasKey);
-      this.load.off('loaderror', onError);
+      loader.off('loaderror', onError);
     };
     const onComplete = () => {
       cleanup();
@@ -40,10 +40,10 @@ Object.assign(Main.prototype, {
       // renderer independently loads the static PNG fallback, avoiding a
       // network retry on every render frame.
     };
-    this.load.once(`filecomplete-atlas-${atlasKey}`, onComplete);
-    this.load.on('loaderror', onError);
-    this.load.atlas(atlasKey, item.animationImagePath || `assets/furniture/KG${item.id}@2x.png`, item.animationJsonPath || `assets/furniture/KG${item.id}@2x.json`);
-    if (startLoading && !(this.load.isLoading && this.load.isLoading())) this.load.start();
+    loader.once(`filecomplete-atlas-${atlasKey}`, onComplete);
+    loader.on('loaderror', onError);
+    loader.atlas(atlasKey, item.animationImagePath || `assets/furniture/KG${item.id}@2x.png`, item.animationJsonPath || `assets/furniture/KG${item.id}@2x.json`);
+    if (startLoading && !(loader.isLoading && loader.isLoading())) loader.start();
   },
 
   createFurnitureAnimation(item) {
@@ -88,7 +88,7 @@ Object.assign(Main.prototype, {
     return true;
   },
 
-  queueFurnitureImage(item, startLoading = true) {
+  queueFurnitureImage(item, startLoading = true, loader = this.load) {
     // Full-resolution individual PNGs are loaded only for objects present in the
     // room. Thumbnail atlases never serve as in-room textures.
     if (!item || !item.assetKey || !item.assetPath) return;
@@ -104,7 +104,7 @@ Object.assign(Main.prototype, {
     this.furnitureImagePendingKeys.add(key);
     const onComplete = () => {
       this.furnitureImagePendingKeys.delete(key);
-      this.load.off('loaderror', onError);
+      loader.off('loaderror', onError);
       // If the object was removed before its network request finished, don't keep
       // the resulting full-size texture in memory.
       if (!this.isFurnitureImageUsed(key)) {
@@ -115,24 +115,24 @@ Object.assign(Main.prototype, {
     const onError = file => {
       if (file && file.key === key) {
         this.furnitureImagePendingKeys.delete(key);
-        this.load.off(`filecomplete-image-${key}`, onComplete);
-        this.load.off('loaderror', onError);
+        loader.off(`filecomplete-image-${key}`, onComplete);
+        loader.off('loaderror', onError);
         // Retain the key for this session to avoid retrying a missing asset every frame.
       }
     };
-    this.load.once(`filecomplete-image-${key}`, onComplete);
-    this.load.on('loaderror', onError);
-    this.load.image(key, item.assetPath);
+    loader.once(`filecomplete-image-${key}`, onComplete);
+    loader.on('loaderror', onError);
+    loader.image(key, item.assetPath);
     // Initial room images are queued before the first dynamic load.start(); new
     // selections start the queue immediately after the menu closes.
-    if (startLoading && !(this.load.isLoading && this.load.isLoading())) this.load.start();
+    if (startLoading && !(loader.isLoading && loader.isLoading())) loader.start();
   },
 
   isFurnitureImageUsed(assetKey) {
     const rewardState = this.levelUpRewardState;
     const activeReward = rewardState && rewardState.queue && rewardState.queue[rewardState.index];
     if (activeReward && activeReward.type === 'furniture' && activeReward.item && activeReward.item.assetKey === assetKey) return true;
-    return (Array.isArray(GAME_ATTRIBUTES.furn) ? GAME_ATTRIBUTES.furn : []).some(object => {
+    return [...(GAME_ATTRIBUTES.furn || []), ...MeguRyokan.allLayouts().flat()].some(object => {
       if (!object || object.kind === 'food') return false;
       const item = this.getFurnitureDefinitionForObject(object);
       return !!item && item.assetKey === assetKey;
@@ -231,7 +231,7 @@ Object.assign(Main.prototype, {
 
   isTextureUsedByActiveObjects(textureKey) {
     if (!textureKey || !this.children || !Array.isArray(this.children.list)) return false;
-    const pending = [...this.children.list];
+    const pending = (this.game?.scene?.getScenes(false) || [this]).flatMap(scene => scene.children?.list || []);
     const seen = new Set();
     while (pending.length) {
       const object = pending.pop();
@@ -284,8 +284,10 @@ Object.assign(Main.prototype, {
         if (object && object.kind === 'food') required.add(String(object.key || 'food-atlas-0'));
       });
     };
+    if (this.farmRoomActive && this.farmFruitAtlasKey) required.add(this.farmFruitAtlasKey);
     // Food props in the local home remain live while visiting another house.
     addFoodProps(GAME_ATTRIBUTES.furn);
+    MeguRyokan.allLayouts().forEach(addFoodProps);
     // The visitor room has its own live food sprites. Keep their atlases loaded
     // when the food gift picker closes or refreshes its visible inventory.
     addFoodProps(this.visitingHouse && this.visitingHouse.house && this.visitingHouse.house.furn);

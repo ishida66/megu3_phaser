@@ -1,6 +1,13 @@
 // Main-scene catalog and description-data initialization.
 // Loaded as a classic-script mixin after game.js and before boot.js.
 Object.assign(Main.prototype, {
+  resolveSavedFoodAtlas(object) {
+    if (!object || object.kind !== 'food') return object;
+    const def = (this.foodDefs || []).find(item => object.foodId != null && String(item.id) === String(Number(object.foodId)))
+      || (this.foodDefs || []).find(item => item.frame === object.frame);
+    if (def) { object.key = def.key; object.frame = def.frame; }
+    return object;
+  },
   initializeCatalogData() {
     // The MEGU roster and metadata come exclusively from megu_description.json.
     // Character asset filenames are derived from each numeric description ID.
@@ -326,7 +333,13 @@ Object.assign(Main.prototype, {
     // The frame name may be FD1064-2x, FOOD_1064-2x, or another name containing
     // the numeric food ID; match any numeric token to application.food[].id.
     const foodDescription = this.cache.json.get('food-description');
-    const foodDescriptionRows = descriptionRows(foodDescription, ['food']).slice().sort((a, b) => {
+    const foodDescriptionRows = descriptionRows(foodDescription, ['food']).map(item => {
+      // Keep the runtime catalog compatible with JSON files from before the rename.
+      if (item && String(item.classification || '').trim().toLowerCase() === 'patisserie') {
+        return { ...item, classification: 'sweets' };
+      }
+      return item;
+    }).sort((a, b) => {
       const an = Number(a && a.id), bn = Number(b && b.id);
       if (Number.isFinite(an) && Number.isFinite(bn)) return an - bn;
       return String(a && a.id || '').localeCompare(String(b && b.id || ''), undefined, { numeric: true });
@@ -337,10 +350,12 @@ Object.assign(Main.prototype, {
       return digits ? String(Number(digits[0])) : String(value == null ? '' : value).trim().toLowerCase();
     };
     this.foodDescriptionById = new Map();
+    const foodEffectsById = new Map();
     foodDescriptionRows.forEach(item => {
       if (!item || item.id == null) return;
       const strings = Array.isArray(item.strings) ? item.strings : [];
       const text = this.getLocalizedString(strings);
+      foodEffectsById.set(normalizeNumericId(item.id), item.effect ?? null);
       this.foodDescriptionById.set(normalizeNumericId(item.id), {
         id: normalizeNumericId(item.id),
         name: text.name || `Food ${item.id}`,
@@ -376,6 +391,7 @@ Object.assign(Main.prototype, {
           name: localized && localized.name ? localized.name : cleanFrame,
           detail: localized && localized.detail ? localized.detail : '',
           classification: localized && localized.classification ? localized.classification : '',
+          effect: foodEffectsById.get(foodId) ?? null,
           nutrition: localized ? localized.nutrition : 0,
           calorie: localized ? localized.calorie : 0,
           exp: localized ? localized.exp : 0,
@@ -394,7 +410,7 @@ Object.assign(Main.prototype, {
         const id = normalizeNumericId(item.id);
         const strings = Array.isArray(item.strings) ? item.strings : [];
         const text = this.getLocalizedString(strings);
-        return { id, key: 'food-atlas-0', frame: `FD${id}-2x`, name: text.name || `Food ${id}`, detail: text.detail || '', classification: item.classification || '', nutrition: Number(item.nutrition) || 0, calorie: Number(item.calorie) || 0, exp: Number(item.exp) || 0, level: Number(item.level) || 0, price: Number(item.price) || 0, not_sale: item.not_sale, width: 64, height: 64 };
+        return { id, key: 'food-atlas-0', frame: `FD${id}-2x`, name: text.name || `Food ${id}`, detail: text.detail || '', classification: item.classification || '', effect: item.effect ?? null, nutrition: Number(item.nutrition) || 0, calorie: Number(item.calorie) || 0, exp: Number(item.exp) || 0, level: Number(item.level) || 0, price: Number(item.price) || 0, not_sale: item.not_sale, width: 64, height: 64 };
       });
     }
     this.foodDefs.sort((a, b) => {
@@ -402,6 +418,7 @@ Object.assign(Main.prototype, {
       if (Number.isFinite(an) && Number.isFinite(bn)) return an - bn;
       return String(a && a.id || '').localeCompare(String(b && b.id || ''), undefined, { numeric: true });
     });
+    (Array.isArray(GAME_ATTRIBUTES.furn) ? GAME_ATTRIBUTES.furn : []).forEach(object => this.resolveSavedFoodAtlas(object));
     this.applyPendingGiftFoodFriendship();
     ART.foodAtlases.forEach(atlas => {
       if (this.cache.json.exists(`${atlas.key}-data`)) this.cache.json.remove(`${atlas.key}-data`);

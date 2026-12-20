@@ -1,38 +1,18 @@
 /* MeguFurnitureInventory: Main-scene methods extracted from game.js. */
 Object.assign(Main.prototype, {
-    getFurnitureInventoryCount(furnitureId) {
+getFurnitureInventoryCount(furnitureId) {
       return this.getStackedInventoryCount('furniture_store', furnitureId);
     },
-    addFurnitureToInventory(furnitureId, quantity = 1, source = 'game') {
+addFurnitureToInventory(furnitureId, quantity = 1, source = 'game') {
       return this.addStackedInventoryItem('furniture_store', furnitureId, quantity, source);
     },
-    removeFurnitureFromInventory(furnitureId, quantity = 1) {
+removeFurnitureFromInventory(furnitureId, quantity = 1) {
       return this.removeStackedInventoryItem('furniture_store', furnitureId, quantity);
     },
-    toggleFurnitureStore() {
+toggleFurnitureStore() {
       this.toggleFurn(true, true);
     },
-    toggleSpecialStore() {
-      this.toggleFurn(true, false, false, true);
-    },
-    purchaseSelectedSpecialItem() {
-      const item = (this.furnitureMenuDefs || [])[this.fSel];
-      if (!item || !this.specialStoreMode) return;
-      const price = Math.max(0, Math.trunc(Number(item.price) || 0));
-      const gold = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.gold) || 0));
-      if (gold < price) {
-        if (this.fNoResultsLabel) this.fNoResultsLabel.setText('Not enough gold.').setVisible(true);
-        return;
-      }
-      const inventoryKey = String(item.itemName || '');
-      if (!inventoryKey) return;
-      GAME_ATTRIBUTES[inventoryKey] = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[inventoryKey]) || 0)) + 1;
-      this.changeGold(-price);
-      save();
-      this.toggleFurn(false);
-      this.closeFooterMenu();
-    },
-    purchaseSelectedFurniture() {
+purchaseSelectedFurniture() {
       const item = (this.furnitureMenuDefs || [])[this.fSel];
       if (!item || !this.furnitureStoreMode) return;
       const price = Math.max(0, Math.trunc(Number(item.price) || 0));
@@ -53,13 +33,13 @@ Object.assign(Main.prototype, {
       this.closeFooterMenu();
       this.completeStressAction('buyFurniture');
     },
-    isFurnitureNotForSale(item) {
+isFurnitureNotForSale(item) {
       return !!item && ['1', 'true', 'yes'].includes(String(item.not_sale == null ? '' : item.not_sale).trim().toLowerCase());
     },
-    toggleFurnitureSell() {
+toggleFurnitureSell() {
       this.toggleFurn(true, false, true);
     },
-    sellSelectedFurniture() {
+sellSelectedFurniture() {
       const item = (this.furnitureMenuDefs || [])[this.fSel];
       if (!item || !this.furnitureSellMode) return;
       const held = this.getFurnitureInventoryCount(item.id);
@@ -94,10 +74,10 @@ Object.assign(Main.prototype, {
       save();
       this.updateFurnitureMenu();
     },
-    toggleFurn(open, storeMode = false, sellMode = false, specialStoreMode = false, giftMode = false) {
+toggleFurn(open, storeMode = false, sellMode = false, specialStoreMode = false, giftMode = false) {
       if (open) {
         if (!this.openStandardPicker('fOpen', {
-          prepare: !giftMode,
+          prepare: !giftMode && !this.ryokanFurnitureSession,
           allow: () => !this.visitingHouse || !!giftMode
         })) return;
         this.furnitureStoreMode = !!storeMode;
@@ -140,7 +120,7 @@ Object.assign(Main.prototype, {
       this.furnitureThumbnailInMenu = false;
       this.releaseUnneededFurnitureAtlases(new Set());
     },
-    makeFurnitureDefinition(assetStem, id, width = 64, height = 64, thumbnailFrame = null) {
+makeFurnitureDefinition(assetStem, id, width = 64, height = 64, thumbnailFrame = null) {
       const safeStem = String(assetStem || `KG${id}`).replace(/[^a-z0-9_-]/gi, '-');
       const numericId = String(id == null ? '' : id).match(/\d+/);
       const normalizedId = numericId ? String(Number(numericId[0])) : String(id);
@@ -164,7 +144,7 @@ Object.assign(Main.prototype, {
         boardFlag: !!record.boardFlag
       };
     },
-    getFurnitureDefinitionForObject(object) {
+getFurnitureDefinitionForObject(object) {
       if (!object || object.kind === 'food') return null;
       let item = null;
       if (object.assetStem && this.furnitureDefsByStem) {
@@ -185,7 +165,7 @@ Object.assign(Main.prototype, {
       }
       return item;
     },
-    buildFurnitureMenu() {
+buildFurnitureMenu() {
       const add = (o, depth = 20) => {
         if (o && o.setDepth) o.setDepth(depth);
         if (o && o.setVisible) o.setVisible(true);
@@ -290,7 +270,7 @@ Object.assign(Main.prototype, {
       this.fScrollLabel = null;
       this.updateFurnitureMenu();
     },
-    updateFurnitureMenu() {
+updateFurnitureMenu() {
       if (!this.fOpen || !this.fRowsUI.length) return;
       const allDefs = this.furnitureDefs || [];
       const level = Math.max(0, Number(GAME_ATTRIBUTES.level) || 1);
@@ -391,20 +371,12 @@ Object.assign(Main.prototype, {
             if (this.fScrollScope) this.fScrollScope.add(row.preview);
           if (this.fScrollScope) this.fScrollScope.add(row.preview);
           }
-          const frame = this.textures.get(item.thumbnailKey).get(item.thumbnailFrame);
-          const width = frame ? frame.width : item.width;
-          const height = frame ? frame.height : item.height;
-          // Furniture-menu previews preserve aspect ratio and fit within 112px.
-          // This menu-only cap must not affect furniture rendered in the room.
-          const scale = Math.min(
-            1.5,
-            112 / Math.max(1, width),
-            112 / Math.max(1, height)
-          );
+          // Generated furniture thumbnails already fit within 120 x 120 pixels.
+          // Reset scale when reusing a preview from another menu mode.
           row.preview.setTexture(item.thumbnailKey, item.thumbnailFrame)
             .setOrigin(0.5, 0.5)
             .setPosition(row.thumbBox.x + row.thumbBox.w / 2, row.cy)
-            .setScale(scale).setVisible(true);
+            .setScale(1).setVisible(true);
         } else if (row.preview) {
           // Detach the preview before an unused thumbnail atlas is evicted.
           row.preview.setVisible(false).setTexture('__DEFAULT');
@@ -417,27 +389,5 @@ Object.assign(Main.prototype, {
       const selectedPrice = canSelect ? Math.max(0, Number(defs[this.fSel].price) || 0) : 0;
       const canAfford = !!this.giftPickerMode || (!(this.furnitureStoreMode || this.specialStoreMode) || Math.max(0, Number(GAME_ATTRIBUTES.gold) || 0) >= selectedPrice);
       if (this.fSelectButton && this.fSelectButton.active) this.fSelectButton.setAlpha(canSelect && canAfford ? 0.24 : 0.001);
-    },
-    requestSpecialStoreIcons(items) {
-      const pending = (items || []).filter(item => item && !this.textures.exists(item.iconKey) && !this.specialStoreIconPending.has(item.iconKey));
-      if (!pending.length) return;
-      pending.forEach(item => {
-        this.specialStoreIconPending.add(item.iconKey);
-        this.load.image(item.iconKey, item.iconPath);
-        this.load.once(`filecomplete-image-${item.iconKey}`, () => {
-          this.load.off('loaderror', onIconError);
-          this.specialStoreIconPending.delete(item.iconKey);
-          if (this.fOpen && this.specialStoreMode) this.updateFurnitureMenu();
-        });
-        const onIconError = file => {
-          if (!file || file.key !== item.iconKey) return;
-          this.load.off('loaderror', onIconError);
-          this.specialStoreIconPending.delete(item.iconKey);
-          console.error(`[MEGU] Failed to load special-store icon: ${item.iconPath}`);
-        };
-        this.load.on('loaderror', onIconError);
-      });
-      if (!this.load.isLoading()) this.load.start();
-    },
-
+    }
 });

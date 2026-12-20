@@ -128,129 +128,25 @@ Object.assign(Main.prototype, {
   cleanupHomeFurnitureSprites() {
     // Keep room props as sprites. Food selected from the Food menu can also be
     // stored as a persistent furniture-like object with its own atlas/frame.
-    while (this.furnitureSprites.length > GAME_ATTRIBUTES.furn.length) this.furnitureSprites.pop().destroy();
-    while (this.furniturePositionLabels.length > GAME_ATTRIBUTES.furn.length) {
+    while (this.furnitureSprites.length > this.getActiveFurnitureLayout().length) this.furnitureSprites.pop().destroy();
+    while (this.furniturePositionLabels.length > this.getActiveFurnitureLayout().length) {
       const label = this.furniturePositionLabels.pop();
       if (label && label.active) label.destroy();
     }
-    while (this.furnitureAnimationFrameLabels.length > GAME_ATTRIBUTES.furn.length) {
+    while (this.furnitureAnimationFrameLabels.length > this.getActiveFurnitureLayout().length) {
       const label = this.furnitureAnimationFrameLabels.pop();
       if (label && label.active) label.destroy();
     }
   },
   renderHomeFurniture() {
-    // The same explicit bottom-to-top order controls rendering, hit-testing and
-    // the numeric debug ranks. It is deliberately independent of GAME_ATTRIBUTES.furn order/Y.
-    const furnitureDepthByItem = this.getFurnitureDepthMap();
-    const furnitureDepthIndexByItem = this.editMode
-      ? new Map(this.furnitureDepthOrder.map((item, index) => [item, index]))
-      : null;
-    GAME_ATTRIBUTES.furn.forEach((q, i) => {
-      const isFoodProp = q && q.kind === 'food';
-      let item;
-      let textureKey;
-      let frameName;
-      let displayWidth;
-      let displayHeight;
-      let tintFoodFallback = false;
-      if (isFoodProp) {
-        textureKey = q.key || 'food-atlas-0';
-        frameName = q.frame;
-        const textureExists = this.textures.exists(textureKey) && frameName && this.textures.get(textureKey).has(frameName);
-        if (!textureExists) {
-          textureKey = '__DEFAULT';
-          frameName = undefined;
-          tintFoodFallback = true;
-        }
-        displayWidth = Math.max(12, Number(q.displayWidth) || 48);
-        displayHeight = Math.max(12, Number(q.displayHeight) || 48);
-        item = { width: displayWidth, height: displayHeight };
-      } else {
-        item = this.getFurnitureDefinitionForObject(q);
-        if (item) {
-          if (item.animation) {
-            this.queueFurnitureAnimation(item, true);
-            const animationReady = this.textures.exists(item.animationAtlasKey) && this.anims.exists(item.animationKey);
-            // Always prepare the standalone PNG as a fallback while the
-            // animation atlas/sequence is unavailable, including atlas load
-            // failures (not only malformed frame metadata).
-            if (!animationReady && !this.textures.exists(item.assetKey)) {
-              this.queueFurnitureImage(item, true);
-            }
-          } else {
-            this.queueFurnitureImage(item, true);
-          }
-          const animatedReady = !!(item.animation && this.textures.exists(item.animationAtlasKey) && this.anims.exists(item.animationKey));
-          textureKey = animatedReady ? item.animationAtlasKey : (this.textures.exists(item.assetKey) ? item.assetKey : '__DEFAULT');
-          if (animatedReady) {
-            const animationTexture = this.textures.get(textureKey);
-            const animationFrames = animationTexture.getFrameNames(false);
-            const firstToken = String(item.animation.list[0] == null ? '' : item.animation.list[0]).trim();
-            frameName = animationTexture.has(firstToken)
-              ? firstToken
-              : (/^\d+$/.test(firstToken) && Number(firstToken) < animationFrames.length
-                ? animationFrames[Number(firstToken)]
-                : animationFrames[0]);
-            // Animated furniture dimensions come from its own atlas JSON frame
-            // metadata (sourceSize when trimmed), never the thumbnail atlas.
-            const animationFrame = animationTexture.get(frameName);
-            displayWidth = Math.max(1, Number(animationFrame && (animationFrame.realWidth || animationFrame.width)) || 64);
-            displayHeight = Math.max(1, Number(animationFrame && (animationFrame.realHeight || animationFrame.height)) || 64);
-          } else {
-            frameName = undefined;
-            // Static furniture dimensions come directly from the full-resolution
-            // furniture PNG, not from the thumbnail atlas metadata.
-            const furnitureTexture = this.textures.exists(item.assetKey) ? this.textures.get(item.assetKey) : null;
-            const sourceImage = furnitureTexture && furnitureTexture.getSourceImage ? furnitureTexture.getSourceImage() : null;
-            displayWidth = Math.max(1, Number(sourceImage && (sourceImage.naturalWidth || sourceImage.width)) || 64);
-            displayHeight = Math.max(1, Number(sourceImage && (sourceImage.naturalHeight || sourceImage.height)) || 64);
-          }
-        } else {
-          textureKey = '__DEFAULT';
-          frameName = undefined;
-          displayWidth = 48;
-          displayHeight = 48;
-          tintFoodFallback = true;
-        }
-      }
-      // Furniture dimensions are taken from their actual PNG or animation JSON.
-      // Food props retain their separately configured display dimensions.
-      let sprite = this.furnitureSprites[i];
-      if (!sprite) {
-        sprite = this.add.sprite(q.x, q.y - displayHeight / 2, textureKey, frameName);
-        this.furnitureSprites[i] = sprite;
-      }
-      const useAnimatedTexture = !isFoodProp && item && item.animation &&
-        this.textures.exists(item.animationAtlasKey) && this.anims.exists(item.animationKey);
-      // Do not call setTexture with a fixed frame on every render pass for an
-      // animated sprite; that would continually reset its current animation frame.
-      if (sprite.texture.key !== textureKey || (!useAnimatedTexture && sprite.frame.name !== frameName)) {
-        sprite.setTexture(textureKey, frameName);
-      }
-      sprite.setPosition(q.x, q.y - displayHeight / 2)
-        .setDisplaySize(displayWidth, displayHeight)
-        .setFlipX(!!q.flipX)
-        .setAlpha(1)
-        .setTint(tintFoodFallback ? 0xffd34f : 0xffffff)
-        // All furniture rendering follows the explicit bottom-to-top array.
-        // Depth does not jump when an object moves across Y or when another is clicked.
-        .setDepth(furnitureDepthByItem.get(q) ?? 0.2)
-        .setVisible(!this.visitingHouse);
-      if (useAnimatedTexture) {
-        this.createFurnitureAnimation(item);
-        if (sprite.anims && (!sprite.anims.currentAnim || sprite.anims.currentAnim.key !== item.animationKey)) sprite.play(item.animationKey);
-      }
-
-      // Animated furniture frame debug labels are intentionally disabled.
-
-      // Item-name / coordinate debug labels are intentionally omitted in furniture edit mode.
-      const debugLabel = this.furniturePositionLabels[i];
-      if (debugLabel && debugLabel.active) debugLabel.setVisible(false);
-    });
+    const context = this.getFurnitureRoomContext();
+    context.layout = this.getActiveFurnitureLayout();
+    context.hidden = !!this.visitingHouse;
+    MeguFurnitureRenderer.render(this, this, context);
     this.g.clear();
   },
   updateHomePetMovement(time) {
-    const bounds = this.daycareRoomActive ? this.daycareRoomBounds() : null;
+    const bounds = this.farmRoomActive ? this.farmBounds() : this.daycareRoomActive ? this.daycareRoomBounds() : null;
     const step = Math.floor(time / 500), beat = step % 2;
     if (step !== this.lastStep) {
       this.lastStep = step;
@@ -400,7 +296,7 @@ Object.assign(Main.prototype, {
       // The home scene decides gameplay state and position; MeguRenderer owns
       // frame selection, standing animation, blinking, and emotional pose locks.
       const characterFlipX = idleStillActive ? ((this.look > 0) !== this.idleStillMirror) : (this.look > 0);
-      const characterDepth = (this.daycareRoomActive ? 50001 : 4) + (this.pet.y - 400) * 0.01;
+      const characterDepth = ((this.daycareRoomActive || this.farmRoomActive) ? 50001 : 4) + (this.pet.y - 400) * 0.01;
       let requestedState = null;
       if (healthIncapacitated || lowSatietyIdle) requestedState = MeguRenderer.STATES.VERY_SAD;
       else if (levelUpCelebrationActive || foodPose) requestedState = MeguRenderer.STATES.VERY_HAPPY;

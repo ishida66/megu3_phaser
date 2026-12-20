@@ -31,7 +31,7 @@ const FOOD_CLASS_FILTERS = [
   ['indian',301], ['italian',316], ['japanese sweets',331],
   ['japanese washoku',346], ['japanese yoshoku',361], ['korean',376],
   ['meat and fish',391], ['mediterranean',406], ['mexican',421], ['misc',436],
-  ['patisserie',451], ['pies',466], ['pudding',481], ['vegetarian',496],
+  ['sweets',451], ['pies',466], ['pudding',481], ['vegetarian',496],
   ['snacks',511], ['soups',526], ['special',541]
 ];
 const normalizeFoodClassification = value => {
@@ -40,6 +40,8 @@ const normalizeFoodClassification = value => {
   // The food data uses "Meat fish", while the menu category is labelled
   // "Meat and Fish". Treat both spellings as the same classification.
   if (normalized === 'meat fish') return 'meat and fish';
+  // Older food catalogs used patisserie for the sweets category.
+  if (normalized === 'patisserie') return 'sweets';
   return normalized;
 };
 
@@ -111,10 +113,8 @@ const ART = {
   menuOptions: 'assets/menus/menu_options@2x.png',
   menuMegu: 'assets/menus/menu_megu@2x.png',
   menuStore: 'assets/menus/menu_store@2x.png',
-  foodAtlases: [
-    { key: 'food-atlas-0', image: 'assets/food/spritesheet_food_0.png', json: 'assets/food/spritesheet_food_0.json' },
-    { key: 'food-atlas-1', image: 'assets/food/spritesheet_food_1.png', json: 'assets/food/spritesheet_food_1.json' }
-  ],
+  // Populated from food_description.json during preload.
+  foodAtlases: [],
   // Populated from furniture_description.json during preload.
   furnitureThumbnailAtlases: [],
   characterThumbnailAtlases: [
@@ -235,8 +235,15 @@ class Main extends Phaser.Scene {
 
 
   update(time, delta) {
+    if (this.ryokanFurnitureSession) {
+      this.cleanupHomeFurnitureSprites();
+      this.renderHomeFurniture();
+      if (this.fOpen) this.updateFurnitureMenu();
+      if (!this.fOpen && !this.editMode) this.finishRyokanFurnitureSession();
+      return;
+    }
     this.flushItemRewards?.();
-    if (GAME_ATTRIBUTES.inDaycare !== true) this.ensureStressAssignment();
+    if (GAME_ATTRIBUTES.inDaycare !== true && !MeguRyokan.enrolled()) this.ensureStressAssignment();
     // Charging Room suspends all home simulation, pet interactions, random
     // messages, movement and ambient updates while keeping its dedicated idle animation.
     if (this.chargingRoomActive || this.chargingRoomClosing) {
@@ -253,8 +260,9 @@ class Main extends Phaser.Scene {
       return;
     }
     if (this.daycareRoomActive || this.daycareRoomClosing) { this.updateDaycareRoom(time, delta); return; }
+    if (this.farmRoomActive || this.farmRoomClosing) { this.updateFarmRoom(time, delta); return; }
     this.syncDaycareHomeNotice();
-    if (this.isPetInDaycare()) {
+    if (this.syncRyokanNotice() || this.isPetInDaycare()) {
       this.updateHomeBackground(); this.cleanupHomeFurnitureSprites(); this.renderHomeFurniture();
       return;
     }

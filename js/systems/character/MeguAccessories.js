@@ -85,7 +85,7 @@ Object.assign(Main.prototype, {
     }
 
     const hiddenAtDaycare = propertyName === 'accessoryHomeSprite' &&
-      GAME_ATTRIBUTES.inDaycare === true && !scene.daycareRoomReady;
+      (GAME_ATTRIBUTES.inDaycare === true && !scene.daycareRoomReady) || MeguRyokan.enrolled();
     let characterVisible = characterSprite.visible && !hiddenAtDaycare;
     for (let parent = characterSprite.parentContainer; parent; parent = parent.parentContainer) {
       if (!parent.visible) characterVisible = false;

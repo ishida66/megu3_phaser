@@ -21,10 +21,11 @@ Object.assign(Main.prototype, {
       const add = MeguRoomCommon.track(this.studyRoomObjects);
       add(MeguRoomCommon.background(this, 'study-room-background', 0x263b43));
       const hotspots = [
-        ['computer',216,230,126,135], ['apple',191,372,50,43],
-        ['book',294,408,96,77], ['globe',410,104,58,64],
-        ['trophy',408,179,62,67], ['character_picture',558,106,68,61],
-        ['bottle',568,186,55,60], ['question_board',465,10,96,76]
+        ['tutorial',216,230,126,135], ['farmpedia',191,372,50,43],
+        ['book',294,408,96,77], ['adventurepedia',410,104,58,64],
+        ['achievements',408,179,62,67], ['megupedia',558,106,68,61],
+        ['vending_machine_pedia',568,186,55,60], ['hints',465,10,96,76],
+        ['foodpedia',140,163,110,58]
       ];
       this.studyRoomHotspots = {};
       for (const [id,x,y,w,h] of hotspots) {
@@ -32,7 +33,8 @@ Object.assign(Main.prototype, {
         zone.on('pointerdown',(pointer,lx,ly,event)=>{
           event?.stopPropagation();
           if (this.studyRoomClosing) return;
-          if (id === 'book') MeguRoomCommon.openProfile();
+          if (id === 'book') this.openNameChangeUi();
+          else if (id === 'megupedia') this.openMegupedia();
           else this.events.emit('study-item',id);
         });
         this.studyRoomHotspots[id] = zone;
@@ -52,7 +54,7 @@ Object.assign(Main.prototype, {
     };
     const enter = () => MeguRoomCommon.fadeOut(camera,250,build);
     if (!this.textures.exists('study-room-background')) {
-      this.load.image('study-room-background','assets/minigame/study_room@2x.png');
+      this.load.image('study-room-background','assets/study_room/study_room@2x.png');
       this.load.once('complete',enter);
       this.load.start();
     } else enter();
@@ -71,6 +73,7 @@ Object.assign(Main.prototype, {
   },
   closeStudyRoom() {
     if (!this.studyRoomActive || this.studyRoomClosing) return;
+    this.closeMegupedia();
     this.studyRoomClosing = true;
     const camera = this.cameras.main;
     MeguRoomCommon.fadeOut(camera,250,()=>{
@@ -93,3 +96,6 @@ Object.assign(Main.prototype, {
     });
   }
 });
+
+/* Megupedia: a read-only collection overlay owned by the Study Room. */
+

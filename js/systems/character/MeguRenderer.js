@@ -4,7 +4,7 @@
 window.MeguRenderer = class MeguRenderer {
   static STATES = Object.freeze({
     WALKING_1: 'walking_1', WALKING_2: 'walking_2', JUMP: 'jump',
-    STANDING_1: 'standing_1', STANDING_2: 'standing_2',
+    STANDING_1: 'standing_1', STANDING_2: 'standing_2', SLEEPING: 'sleeping',
     EYES_OPEN: 'eyes_open', EYES_CLOSED: 'eyes_closed',
     VERY_SAD: 'very_sad', VERY_HAPPY: 'very_happy', HAPPY: 'happy',
     WORRIED: 'worried', SAD: 'sad'
@@ -194,7 +194,7 @@ window.MeguRenderer = class MeguRenderer {
   }
 
   applyBaseState(state) {
-    const frame = this.frames[state];
+    const frame = this.frames[state === MeguRenderer.STATES.SLEEPING ? MeguRenderer.STATES.STANDING_1 : state];
     if (!frame) return false;
     if (MeguRenderer.EMOTIONAL_STATES.has(state)) {
       this.lockedPosition = { x: this.sprite.x, y: this.sprite.y };
@@ -203,6 +203,8 @@ window.MeguRenderer = class MeguRenderer {
       this.lockedPosition = null;
     }
     this.state = state;
+    this.sleepElapsed = 0;
+    this.sleepFrameIndex = 0;
     this.sprite.setFrame(frame);
     this.blinkUntil = 0;
     this.syncEyes(false);
@@ -211,6 +213,7 @@ window.MeguRenderer = class MeguRenderer {
 
   playAnimation(name, options = {}) {
     if (this.destroyed) return false;
+    if (name === 'sleep' || name === 'sleeping') return this.setState(MeguRenderer.STATES.SLEEPING);
     const definition = MeguRenderer.ANIMATIONS[name];
     if (!definition) return false;
     const states = definition.states.filter(state => this.frames[state]);
@@ -259,7 +262,7 @@ window.MeguRenderer = class MeguRenderer {
   }
 
   hasState(state) {
-    return !!this.frames[state];
+    return state === MeguRenderer.STATES.SLEEPING ? !!(this.frames.standing_1 && this.frames.eyes_closed) : !!this.frames[state];
   }
 
   // Set an exact atlas frame for editors/previews that cycle through poses
@@ -306,7 +309,8 @@ window.MeguRenderer = class MeguRenderer {
 
   syncEyes(closed = false) {
     const standing = this.isStanding() && !!(this.sprite && this.sprite.visible);
-    const showClosed = standing && closed && !!this.blink;
+    const sleeping = this.state === MeguRenderer.STATES.SLEEPING && !!this.sprite?.visible;
+    const showClosed = (sleeping || (standing && closed)) && !!this.blink;
     if (this.overlay) {
       this.syncOverlayTransform(this.overlay, 0.01);
       this.overlay.setVisible(standing && !showClosed);
@@ -449,6 +453,16 @@ window.MeguRenderer = class MeguRenderer {
     if (this.lockedPosition) this.sprite.setPosition(this.lockedPosition.x, this.lockedPosition.y);
     const standing = this.isStanding();
     if (!standing) {
+      if (this.state === MeguRenderer.STATES.SLEEPING) {
+        this.sleepElapsed += elapsed;
+        const duration = MeguRenderer.ANIMATIONS.standing.frameDuration * 2;
+        while (this.sleepElapsed >= duration) {
+          this.sleepElapsed -= duration;
+          this.sleepFrameIndex = 1 - this.sleepFrameIndex;
+          this.sprite.setFrame((this.sleepFrameIndex ? this.frames.standing_2 : this.frames.standing_1) || this.frames.standing_1);
+        }
+        this.syncEyes(true);
+      }
       this.blinkUntil = 0;
       this.nextBlinkAt = now + Phaser.Math.Between(1800, 4200);
     } else {

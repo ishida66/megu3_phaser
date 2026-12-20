@@ -1,89 +1,53 @@
 {
-  "description": "Coordinates in game canvas pixels; x/y are top-left for hotspots and center for Gym buttons.",
+  "description": "Coordinates in game canvas pixels; x/y are top-left for hotspots and center for Gym buttons. Heights include each button's label below the icon.",
   "buttons": {
     "food": {
-      "x": 68,
-      "y": 143,
+      "x": 110,
+      "y": 153,
       "width": 85,
-      "height": 85
+      "height": 138
     },
     "bath": {
-      "x": 208,
-      "y": 143,
+      "x": 278,
+      "y": 153,
       "width": 85,
-      "height": 85
+      "height": 138
     },
     "clean": {
-      "x": 348,
-      "y": 143,
+      "x": 446,
+      "y": 153,
       "width": 85,
-      "height": 85
+      "height": 138
     },
     "background": {
-      "x": 488,
-      "y": 143,
+      "x": 110,
+      "y": 298,
       "width": 85,
-      "height": 85
+      "height": 138
     },
-    "furniture": {
-      "x": 68,
-      "y": 274,
+    "houseDesign": {
+      "x": 278,
+      "y": 298,
       "width": 85,
-      "height": 85
-    },
-    "editFurniture": {
-      "x": 208,
-      "y": 274,
-      "width": 85,
-      "height": 85
-    },
-    "clearFurniture": {
-      "x": 348,
-      "y": 274,
-      "width": 85,
-      "height": 85
+      "height": 138
     },
     "accessory": {
-      "x": 488,
-      "y": 274,
+      "x": 446,
+      "y": 298,
       "width": 85,
-      "height": 85
+      "height": 138
     },
-    "jukebox": {
-      "x": 68,
-      "y": 404,
+    "daycare": {
+      "x": 110,
+      "y": 443,
       "width": 85,
-      "height": 85
-    },
-    "messageBoard": {
-      "x": 208,
-      "y": 404,
-      "width": 85,
-      "height": 85
-    },
-    "layoutSave": {
-      "x": 348,
-      "y": 404,
-      "width": 85,
-      "height": 85
-    },
-    "layoutLoad": {
-      "x": 488,
-      "y": 404,
-      "width": 85,
-      "height": 85
+      "height": 115
     },
     "close": {
       "x": 474,
       "y": 690,
       "width": 98,
       "height": 74
-    },
-    "daycare": {
-      "x": 68,
-      "y": 535,
-      "width": 85,
-      "height": 85
     }
   }
 }

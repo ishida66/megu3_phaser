@@ -2,6 +2,7 @@
 // Loaded after game.js; the lifecycle method delegates here during Phaser startup.
 Object.assign(Main.prototype, {
   preloadGameAssets() {
+    this.load.json('ryokan-rooms', 'assets/json/ryokan_rooms.json');
     // Report failed text JSON requests explicitly; stats pickers and messages depend on them.
     const textJsonPaths = {
       'megu-hobbies': ART.meguHobbies,
@@ -38,8 +39,8 @@ Object.assign(Main.prototype, {
         return typeof name === 'string' && /^furniture_thumbnails_\d+$/.test(name) && !seen.has(name) && seen.add(name);
       }).map(name => ({
         key: name.replace(/_/g, '-'),
-        image: `assets/furniture/${name}.png`,
-        json: `assets/furniture/${name}.json`
+        image: `assets/furniture/spritesheets/${name}.png`,
+        json: `assets/furniture/spritesheets/${name}.json`
       }));
       ART.furnitureThumbnailAtlases.forEach(atlas => {
         this.load.json(`${atlas.key}-data`, atlas.json);
@@ -48,6 +49,28 @@ Object.assign(Main.prototype, {
     this.load.json('furniture-description', ART.furnitureDescription);
     this.load.json('special-store-description', ART.specialStoreDescription);
     this.load.json('accessory-description', ART.accessoryDescription);
+    this.load.once('filecomplete-json-food-description', () => {
+      const description = this.cache.json.get('food-description') || {};
+      const application = description.application || description;
+      const names = Array.isArray(application.food_atlas_list) ? application.food_atlas_list : [];
+      ART.foodAtlases = [...new Set(names)].filter(name => typeof name === 'string' && /^spritesheet_food_\d+$/.test(name)).map(name => ({
+        key: name.replace('spritesheet_food_', 'food-atlas-'),
+        image: `assets/food/spritesheets/${name}.png`,
+        json: `assets/food/spritesheets/${name}.json`
+      }));
+      if (!ART.foodAtlases.length) console.error('[MEGU] Missing or empty food_atlas_list in food_description.json');
+      const saved = (Array.isArray(GAME_ATTRIBUTES.furn) ? GAME_ATTRIBUTES.furn : []).filter(o => o && o.kind === 'food');
+      ART.foodAtlases.forEach(atlas => {
+        const metadataKey = `${atlas.key}-data`;
+        this.load.once(`filecomplete-json-${metadataKey}`, () => {
+          const frames = atlasFrameEntries(this.cache.json.get(metadataKey));
+          if (saved.some(o => frames.some(([name]) => name === o.frame || (o.foodId != null && name === `FD${Number(o.foodId)}-2x`)))) {
+            this.load.atlas(atlas.key, atlas.image, atlas.json);
+          }
+        });
+        this.load.json(metadataKey, atlas.json);
+      });
+    });
     this.load.json('food-description', ART.foodDescription);
     this.load.json('level-table', ART.levelTable);
     this.load.json('levelup-bonus', ART.levelUpBonus);
@@ -55,6 +78,7 @@ Object.assign(Main.prototype, {
     this.load.json('adventure-description', ART.adventureDescription);
     this.load.image('megutate-select-background', 'assets/menus/megutate_select@2x.png');
     this.load.image('menu-adventure', 'assets/menus/menu_adventure@2x.png');
+    this.load.image('menu-adventure-select', 'assets/menus/adventure_select@2x.png');
     this.load.atlas('adventure-thumbnails', 'assets/adventure/spritesheet_thumbnail.png', 'assets/adventure/spritesheet_thumbnail.json');
     this.load.json('megu-hobbies', ART.meguHobbies);
     this.load.json('megu-myboom', ART.meguMyboom);
@@ -95,19 +119,9 @@ Object.assign(Main.prototype, {
     this.load.image('petting-hand-cursor', ART.handCursor);
     // Catalog atlases only need their small JSON metadata at startup. The PNG
     // textures are loaded lazily for visible menu rows and released when unused.
-    ART.foodAtlases.forEach(a => this.load.json(`${a.key}-data`, a.json));
     // Character thumbnail JSON is small metadata and remains cached; the large
     // atlas PNGs are loaded only while the character picker is open.
     ART.characterThumbnailAtlases.forEach(a => this.load.json(`${a.key}-data`, a.json));
-    // Food furniture already saved in the room needs its atlas at startup. Do not
-    // load any unrelated food sheet unless a legacy save does not identify one.
-    const knownFoodAtlasKeys = new Set(ART.foodAtlases.map(a => a.key));
-    const savedFoodObjects = (Array.isArray(GAME_ATTRIBUTES.furn) ? GAME_ATTRIBUTES.furn : []).filter(o => o && o.kind === 'food');
-    const savedFoodKeys = new Set(savedFoodObjects.map(o => String(o.key || '')).filter(k => knownFoodAtlasKeys.has(k)));
-    const hasUnmappedSavedFood = savedFoodObjects.some(o => !knownFoodAtlasKeys.has(String(o.key || '')));
-    ART.foodAtlases.forEach(a => {
-      if (savedFoodKeys.has(a.key) || hasUnmappedSavedFood) this.load.atlas(a.key, a.image, a.json);
-    });
     this.load.audio('megu-bgm', ART.bgm);
     this.load.audio('character-changing-sfx', ART.characterChangingSfx);
     this.load.audio('level-up-sfx', ART.levelUpSfx);
@@ -153,7 +167,7 @@ Object.assign(Main.prototype, {
     this.load.image('menu-megu', ART.menuMegu);
     this.load.image('menu-store', ART.menuStore);
     this.load.image('charging-room-background', 'assets/menus/charging_room@2x.png');
-    this.load.image('gym-background', 'assets/minigame/gym@2x.png');
-    this.load.image('megu-gym-barbell', 'assets/minigame/barbell@2x.png');
+    this.load.image('gym-background', 'assets/gym/gym@2x.png');
+    this.load.image('megu-gym-barbell', 'assets/gym/barbell@2x.png');
   }
 });

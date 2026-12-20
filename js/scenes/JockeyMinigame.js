@@ -39,15 +39,15 @@ class JockeyMinigame extends Phaser.Scene {
     this.stressGameCompleted = false;
   }
   preload() {
-    this.load.image('jockey-selection', 'assets/minigame/jockey_selection@2x.png');
+    this.load.image('jockey-selection', 'assets/minigame/jockey/jockey_selection@2x.png');
     for (const name of ["Cherry", "Strawberry", "Kiwi", "Orange", "Apple", "Pear", "Grape", "Melon", "Pineapple", "Watermelon"]) {
       const key = 'jockey-class-' + name.toLowerCase();
-      if (!this.textures.exists(key)) this.load.image(key, `assets/minigame/jockey_${name.toLowerCase()}.png`);
+      if (!this.textures.exists(key)) this.load.image(key, `assets/minigame/jockey/jockey_${name.toLowerCase()}.png`);
     }
     this.load.json('megu-menu-jockey', 'js/config/menus/jockey.json');
-    if (!this.textures.exists('jockey-racecourse')) this.load.image('jockey-racecourse', 'assets/minigame/racecourse@2x.png');
-    if (!this.textures.exists('jockey-ready')) this.load.image('jockey-ready', 'assets/minigame/ready@2x.png');
-    if (!this.textures.exists('jockey-go')) this.load.image('jockey-go', 'assets/minigame/go@2x.png');
+    if (!this.textures.exists('jockey-racecourse')) this.load.image('jockey-racecourse', 'assets/minigame/jockey/racecourse@2x.png');
+    if (!this.textures.exists('jockey-ready')) this.load.image('jockey-ready', 'assets/minigame/jockey/ready@2x.png');
+    if (!this.textures.exists('jockey-go')) this.load.image('jockey-go', 'assets/minigame/jockey/go@2x.png');
     if (!this.textures.exists('jockey-close')) this.load.image('jockey-close', 'assets/menus/buttons/btn_close@2x.png');
     if (!this.cache.audio.exists('jockey-bgm')) this.load.audio('jockey-bgm', 'assets/sound/bgm/BGM_undokai.mp3');
     if (!this.cache.audio.exists('jockey-start')) this.load.audio('jockey-start', 'assets/sound/sfx/SE_beat.wav');
@@ -585,7 +585,7 @@ class JockeyMinigame extends Phaser.Scene {
     if (this.ended || this.raceStarted) return;
     if (this.bossRaceMode) {
       const today = localCalendarDay();
-      if (GAME_ATTRIBUTES.lastBossRaceDay === today) {
+      if (GAME_ATTRIBUTES.lastBossRaceDay === today && !MeguFoodEffects.consumeCredit('jockey champion challenge')) {
         this.mainScene?.showMeguMessage?.('You have already raced the Boss Race today.', false, 0, true);
         this.quit();
         return;

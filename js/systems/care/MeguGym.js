@@ -49,7 +49,8 @@ Object.assign(Main.prototype, {
       const freeLimit = 5;
       const usedToday = () => GAME_ATTRIBUTES.sumoTrainingLastFreeDay === localCalendarDay()
         ? Math.max(0, Math.min(freeLimit, Math.trunc(Number(GAME_ATTRIBUTES.sumoTrainingFreeCount) || 0))) : 0;
-      const free = usedToday() < freeLimit;
+      const extra = MeguFoodEffects.credits('gym');
+      const free = usedToday() < freeLimit || extra > 0;
       const elixir = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.elixir) || 0));
       const weightCost = statKey === 'agility' || statKey === 'endurance';
       const objects = [];
@@ -65,7 +66,7 @@ Object.assign(Main.prototype, {
       }
       const style = { fontFamily:'sans-serif', fontSize:'16px', color:'#c9ff9f', stroke:'#18351b', strokeThickness:3, align:'center', wordWrap:{width:420} };
       add(this.add.text(cx, top + 137, `Train ${statKey.toUpperCase()} +1?`, style).setOrigin(0.5).setDepth(depth + 2));
-      const costText = free ? `Free training available: ${freeLimit - usedToday()}/${freeLimit} today.` : `Cost: 1 Elixir (Holds: ${elixir}).`;
+      const costText = free ? `Free training available: ${freeLimit - usedToday()}/${freeLimit} today.${extra ? ` + ${extra} bonus` : ''}` : `Cost: 1 Elixir (Holds: ${elixir}).`;
       add(this.add.text(cx, top + 202, `${costText}\n30% Satiety + 30 Hygiene.${weightCost ? '\nWeight decreases by 10%.' : ''}`, {...style, fontSize:'14px'}).setOrigin(0.5).setDepth(depth + 2));
       const close = () => {
         if (this.gymTrainingModalObjects !== objects) return;
@@ -81,11 +82,13 @@ Object.assign(Main.prototype, {
         if (Number(record.stats[statKey]) >= cap) { notice('Training failed: stat is already at maximum.'); return; }
         const used = usedToday();
         const stillFree = used < freeLimit;
-        if (!stillFree && Number(GAME_ATTRIBUTES.elixir || 0) < 1) { notice('Training failed: not enough Elixir.'); return; }
+        const hasBonus = MeguFoodEffects.credits('gym') > 0;
+        if (!stillFree && !hasBonus && Number(GAME_ATTRIBUTES.elixir || 0) < 1) { notice('Training failed: not enough Elixir.'); return; }
         if (stillFree) {
           GAME_ATTRIBUTES.sumoTrainingLastFreeDay = localCalendarDay();
           GAME_ATTRIBUTES.sumoTrainingFreeCount = used + 1;
         }
+        else if (hasBonus) MeguFoodEffects.consumeCredit('gym');
         else GAME_ATTRIBUTES.elixir = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.elixir) || 0) - 1);
         record.training[statKey] = Math.max(0, Math.trunc(Number(record.training[statKey]) || 0)) + 1;
         record.stats[statKey] = Phaser.Math.Clamp(Math.trunc(Number(record.stats[statKey]) || 5) + 1, 5, cap);
@@ -231,11 +234,11 @@ Object.assign(Main.prototype, {
     const needPunchSound = !this.cache.audio.exists('sumo-sfx-beat');
     const needTreadmill = !this.textures.exists('megu-gym-treadmill');
     const needTrampoline = !this.textures.exists('megu-gym-trampoline');
-    if (needBalance) this.load.image('megu-balance-ball', 'assets/minigame/balance_ball@2x.png');
-    if (needPunch) this.load.image('megu-gym-punching-bag', 'assets/minigame/punching_bag@2x.png');
+    if (needBalance) this.load.image('megu-balance-ball', 'assets/gym/balance_ball@2x.png');
+    if (needPunch) this.load.image('megu-gym-punching-bag', 'assets/gym/punching_bag@2x.png');
     if (needPunchSound) this.load.audio('sumo-sfx-beat', 'assets/sound/sfx/SE_beat.wav');
-    if (needTreadmill) this.load.image('megu-gym-treadmill', 'assets/minigame/treadmill@2x.png');
-    if (needTrampoline) this.load.image('megu-gym-trampoline', 'assets/minigame/trampouline@2x.png');
+    if (needTreadmill) this.load.image('megu-gym-treadmill', 'assets/gym/treadmill@2x.png');
+    if (needTrampoline) this.load.image('megu-gym-trampoline', 'assets/gym/trampouline@2x.png');
     if (needGymBgm || needBalance || needPunch || needPunchSound || needTreadmill || needTrampoline) {
       this.load.once('complete', enterGym);
       this.load.start();

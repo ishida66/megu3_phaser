@@ -15,6 +15,13 @@ class WalkMinigame extends Phaser.Scene {
     this.roundObjects = [];
     this.choiceArrows = [];
     this.lives = 3;
+    this.continueOffered = false;
+    this.continuePending = false;
+    this.vendingSpawned = false;
+    this.vendingPurchased = false;
+    this.vendingMachine = null;
+    this.vendingOptions = null;
+    this.medicineConfirmationObjects = null;
     this.lifeHearts = [];
     this.lifeHeartKey = `${this.walkAssetToken}-life-heart`;
     this.deadendKeys = [];
@@ -57,6 +64,7 @@ class WalkMinigame extends Phaser.Scene {
   preload() {
     // The side-scene filenames and main background are data-driven. Always
     // fetch the description JSON from its canonical asset path on scene entry.
+    this.load.image("walk-life-vending", "assets/walk/jihanki2@2x.png");
     this.load.json(this.walkDescriptionKey, 'assets/walk/walk_description.json');
     this.load.once(`filecomplete-json-${this.walkDescriptionKey}`, () => {
       const description = this.cache.json.get(this.walkDescriptionKey);
@@ -144,7 +152,7 @@ class WalkMinigame extends Phaser.Scene {
       const zone = this.add.zone(x, 844 + 52, 112, 92)
         .setDepth(101).setInteractive({ useHandCursor: true });
       zone.on('pointerdown', () => {
-        if (this.ending || !main) return;
+        if (this.ending || !main || this.vendingOptions || this.medicineConfirmationObjects) return;
         if (typeof main.openFooterMenu === 'function') main.openFooterMenu(key);
       });
       return zone;
@@ -152,18 +160,71 @@ class WalkMinigame extends Phaser.Scene {
   }
   createLifeHearts() {
     this.lifeHearts = [];
-    for (let i = 0; i < 3; i++) {
-      const heart = this.add.image(550 + i * 28, 28, this.lifeHeartKey)
-        .setOrigin(0.5).setDepth(90).setScale(0.72);
-      this.lifeHearts.push(heart);
-    }
+    this.updateLifeHearts();
     try { this.badSfx = this.sound.add(this.badSfxKey, { volume: Number(this.mainScene?.sfxVolume ?? 0.7) }); }
     catch (e) { console.warn('[Walk] Could not prepare SE_bad.wav', e); }
   }
   updateLifeHearts() {
+    while (this.lifeHearts.length < this.lives) {
+      this.lifeHearts.push(this.add.image(0, 0, this.lifeHeartKey)
+        .setOrigin(0.5).setDepth(90).setScale(0.72));
+    }
     this.lifeHearts.forEach((heart, i) => {
-      if (heart?.active) heart.setVisible(i < this.lives);
+      heart.setPosition(606 - (i % 20) * 28, 28 + Math.floor(i / 20) * 28);
+      heart.setVisible(i < this.lives);
     });
+  }
+  closeMedicineConfirmation() { Main.prototype.closeMedicineConfirmation.call(this); }
+  closeVendingOptions() {
+    this.vendingOptions?.forEach(o => { if (o.active) o.destroy(); });
+    this.vendingOptions = null;
+  }
+  spawnLifeVending() {
+    if (this.vendingSpawned || !this.textures.exists('walk-life-vending') || Math.random() >= 0.25) return;
+    this.vendingSpawned = true;
+    const machine = this.add.image(0, 675, 'walk-life-vending').setOrigin(0, 1).setDepth(10);
+    machine.setInteractive({useHandCursor:true}).on('pointerdown', (p,x,y,e) => {
+      e?.stopPropagation();
+      if (!this.ending && this.choiceArrows.length && !this.medicineConfirmationObjects) this.openVendingOptions();
+    });
+    this.vendingMachine = machine;
+    this.roundObjects.push(machine);
+  }
+  openVendingOptions() {
+    if (this.vendingPurchased || this.vendingOptions || this.medicineConfirmationObjects) return;
+    const objects = this.vendingOptions = [];
+    const add = o => { objects.push(o); return o; };
+    const depth = 100000;
+    add(this.add.rectangle(320,475,640,950,0,0).setDepth(depth).setInteractive());
+    add(this.add.image(320,475,'level-reward-message-bg').setDisplaySize(470,330).setDepth(depth+1));
+    const style = {fontFamily:'sans-serif',fontSize:'20px',color:'#c9ff9f',stroke:'#18351b',strokeThickness:3,align:'center'};
+    add(this.add.text(320,370,'Extra lives',style).setOrigin(0.5).setDepth(depth+2));
+    for (const [i, lives, cost] of [[0,1,1000],[1,3,5000]]) {
+      const option = add(this.add.text(320,430+i*55,`+${lives} ${lives===1?'life':'lives'} — ${cost.toLocaleString()} G`,style)
+        .setOrigin(0.5).setDepth(depth+2).setPadding(24,12).setInteractive({useHandCursor:true}));
+      option.on('pointerdown',(p,x,y,e)=>{e?.stopPropagation();this.closeVendingOptions();this.confirmLifePurchase(lives,cost);});
+    }
+    add(this.add.image(320,597,'elixir-confirm-close').setDisplaySize(78,54).setDepth(depth+2).setInteractive({useHandCursor:true}))
+      .on('pointerdown',(p,x,y,e)=>{e?.stopPropagation();this.closeVendingOptions();});
+  }
+  confirmLifePurchase(lives,cost) {
+    Main.prototype.openMedicineConfirmation.call(this,null,{
+      message:`Buy ${lives} ${lives===1?'extra life':'extra lives'} for ${cost.toLocaleString()} G?`,
+      description:`Lives: ${this.lives} → ${this.lives+lives}`,
+      onConfirm:()=>{
+        if (this.vendingPurchased || this.ending || !this.vendingMachine?.active || !this.choiceArrows.length) return;
+        if (Number(GAME_ATTRIBUTES.gold||0)<cost) { this.showWalkFailMessage('Not enough gold.'); return; }
+        this.mainScene.changeGold(-cost);
+        this.vendingPurchased = true;
+        this.vendingMachine.disableInteractive();
+        this.lives += lives;
+        this.updateLifeHearts();
+        persistGameAttributes();
+        this.showWalkFailMessage(`+${lives} ${lives===1?'life':'lives'}!`);
+      }
+    });
+    // Keep the shared modal input blocker, but remove its dimming effect.
+    this.medicineConfirmationObjects?.[0]?.setFillStyle(0x000000, 0);
   }
   scheduleDeadend(delay, callback) {
     const timer = this.time.delayedCall(delay, () => {
@@ -346,14 +407,47 @@ class WalkMinigame extends Phaser.Scene {
     }
   }
   applyWalkFailureLifeLoss() {
-    if (this.ending || !this.deadendActive) return;
+    if (this.ending || !this.deadendActive || this.continuePending) return;
     this.lives = Math.max(0, this.lives - 1);
     this.updateLifeHearts();
     if (this.lives <= 0) {
-      this.finishWalk();
+      this.offerElixirContinue();
       return;
     }
     this.runMeguTo(320, 830, 2000, () => this.transitionAfterDeadend());
+  }
+  offerElixirContinue() {
+    if (this.ending || this.continuePending) return;
+    const held = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.elixir) || 0));
+    if (this.continueOffered || held < 1) { this.finishWalk(); return; }
+    this.continueOffered = true;
+    this.continuePending = true;
+    Main.prototype.openMedicineConfirmation.call(this, 'elixir', {
+      icon: 'elixir-confirm-icon',
+      message: 'Do you want to continue?',
+      description: `Restore 3 lives. Cost: 1 Elixir. Holds: ${held}`,
+      onConfirm: () => {
+        if (this.ending || !this.continuePending) return;
+        this.continuePending = false;
+        const available = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.elixir) || 0));
+        if (available < 1) { this.finishWalk(); return; }
+        GAME_ATTRIBUTES.elixir = available - 1;
+        this.lives = 3;
+        this.updateLifeHearts();
+        persistGameAttributes();
+        try {
+          if (this.cache.audio.exists('stroll-continuation-sfx')) {
+            this.sound.play('stroll-continuation-sfx', { volume: Number(this.mainScene?.sfxVolume ?? 0.7) });
+          }
+        } catch (e) { console.warn('[Walk] Continuation sound failed', e); }
+        this.runMeguTo(320, 830, 2000, () => this.transitionAfterDeadend());
+      },
+      onCancel: () => {
+        this.continuePending = false;
+        this.finishWalk();
+      }
+    });
+    this.medicineConfirmationObjects?.[0]?.setFillStyle(0x000000, 0);
   }
   async loadWalkFriendAtlas(profile) {
     const paths = meguAssetPaths(profile.petId, profile.shiny === true);
@@ -693,6 +787,9 @@ class WalkMinigame extends Phaser.Scene {
     }
   }
   clearRoundObjects() {
+    this.closeVendingOptions();
+    this.closeMedicineConfirmation();
+    this.vendingMachine = null;
     if (this.meguRunTween) { this.meguRunTween.stop(); this.meguRunTween = null; }
     if (this.meguStepTimer) { this.meguStepTimer.remove(false); this.meguStepTimer = null; }
     this.roundObjects.forEach(o => { try { if (o?.active) o.destroy(); } catch (e) {} });
@@ -716,6 +813,7 @@ class WalkMinigame extends Phaser.Scene {
     const right = this.add.image(480, 0, selected[1]).setOrigin(0.5, 0)
       .setFlipX(true).setDepth(2);
     this.roundObjects.push(left, right);
+    this.spawnLifeVending();
     if (this.megu?.active) {
       this.meguIsIdle = false;
       this.setWalkCharacterPosition(this.megu, 320, 830);
@@ -811,7 +909,7 @@ class WalkMinigame extends Phaser.Scene {
     });
   }
   chooseDirection(direction) {
-    if (this.ending || this.choiceTimer || !this.choiceArrows.length) return;
+    if (this.ending || this.choiceTimer || !this.choiceArrows.length || this.vendingOptions || this.medicineConfirmationObjects) return;
     const isFail = direction === this.failDirection;
     this.choiceArrows.forEach(a => { if (a?.active) a.destroy(); });
     this.choiceArrows = [];

@@ -144,8 +144,8 @@ Object.assign(Main.prototype, {
     if (!this.cache.json.exists('daycare-rewards')) {
       this.load.json('daycare-rewards', 'assets/json/daycare_rewards.json'); pending = true;
     }
-    if (!this.textures.exists('daycare-background')) { this.load.image('daycare-background','assets/minigame/hoikuen@2x.png'); pending=true; }
-    for (const [key,path] of [['daycare-teacher','assets/minigame/sugiyama_animated@2x'],['daycare-toy','assets/furniture/KG2008@2x']]) {
+    if (!this.textures.exists('daycare-background')) { this.load.image('daycare-background','assets/daycare/hoikuen@2x.png'); pending=true; }
+    for (const [key,path] of [['daycare-teacher','assets/daycare/sugiyama_animated@2x'],['daycare-toy','assets/furniture/KG2008@2x']]) {
       if (!this.textures.exists(key)) { this.load.atlas(key,path+'.png',path+'.json'); pending=true; }
     }
     if (pending) { this.load.once('complete',enter); this.load.start(); } else enter();

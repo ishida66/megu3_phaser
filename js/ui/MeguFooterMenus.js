@@ -1,75 +1,10 @@
 /* MeguFooterMenus: Main-scene methods extracted from game.js. */
 Object.assign(Main.prototype, {
-    closeMedicineConfirmation() {
-      const modal = this.medicineConfirmationObjects;
-      this.medicineConfirmationObjects = null;
-      if (modal) modal.forEach(object => { if (object && object.active) object.destroy(); });
-    },
-    openMedicineConfirmation(itemKey, custom = null) {
-      this.closeMedicineConfirmation();
-      if (!custom) this.closeFooterMenu();
-      const objects = [];
-      this.medicineConfirmationObjects = objects;
-      const add = object => { objects.push(object); return object; };
-      const cx = W / 2, cy = H / 2;
-      const depth = 100100;
-      const shade = add(this.add.rectangle(cx, cy, W, H, 0x000000, 0.72)
-        .setScrollFactor(0).setDepth(depth).setInteractive());
-      shade.on('pointerdown', (pointer, x, y, event) => {
-        if (event && event.stopPropagation) event.stopPropagation();
-      });
-      const panel = add(this.add.image(cx, cy, 'level-reward-message-bg')
-        .setScrollFactor(0).setDepth(depth + 1));
-      // The shared medium message artwork is 470x330 at its intended canvas size.
-      panel.setDisplaySize(470, 330);
-      const top = cy - 165;
-      const medicines = {
-        elixir: { name: 'Elixir', icon: 'elixir-confirm-icon', description: 'Restore health and satiety to max.' },
-        voltamin: { name: 'Voltamin', icon: 'voltamin-confirm-icon', description: 'Restore electricity to 99 W (3 charges).' },
-        voltaminLite: { name: 'Voltamin-Lite', icon: 'voltamin-lite-confirm-icon', description: 'Add one charge, up to 99 W (3 charges).' }
-      };
-      const medicine = custom || medicines[itemKey];
-      if (!medicine) return;
-      const quantity = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[itemKey]) || 0));
-      if (medicine.icon) {
-      const icon = add(this.add.image(cx, top + 77, medicine.icon)
-        .setScrollFactor(0).setDepth(depth + 2));
-      const iconScale = Math.min(1, 68 / Math.max(icon.width, icon.height));
-      icon.setScale(iconScale);
-      }
-      add(this.add.text(cx, top + 137, custom ? custom.message : `Do you want to use ${medicine.name}? Holds: ${quantity}`, {
-        fontFamily: 'sans-serif', fontSize: '16px', color: '#c9ff9f',
-        stroke: '#18351b', strokeThickness: 3, align: 'center',
-        wordWrap: { width: 424 }
-      }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 2));
-      add(this.add.text(cx, top + 197, medicine.description, {
-        fontFamily: 'sans-serif', fontSize: '16px', color: '#c9ff9f',
-        stroke: '#18351b', strokeThickness: 3, align: 'center',
-        lineSpacing: 5, wordWrap: { width: 420 }
-      }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 2));
-      const buttonWidth = 78, buttonHeight = 54, gap = 6;
-      const buttonY = top + 287;
-      const okX = cx - (buttonWidth + gap) / 2;
-      const cancelX = cx + (buttonWidth + gap) / 2;
-      const makeButton = (x, texture, callback) => {
-        const button = add(this.add.image(x, buttonY, texture)
-          .setDisplaySize(buttonWidth, buttonHeight)
-          .setScrollFactor(0).setDepth(depth + 3)
-          .setInteractive({ useHandCursor: true }));
-        button.on('pointerdown', (pointer, localX, localY, event) => {
-          if (event && event.stopPropagation) event.stopPropagation();
-          // Destroy first, even if the medicine fails (e.g. inventory is empty).
-          this.closeMedicineConfirmation();
-          callback();
-        });
-      };
-      makeButton(okX, 'elixir-confirm-ok', () => custom ? custom.onConfirm() : this.useMeguMedicine(itemKey));
-      makeButton(cancelX, 'elixir-confirm-close', () => {});
-    },
-    openFooterMenu(kind) {
+openFooterMenu(kind) {
       // Bottom-bar menus are unavailable in Friend Visit; RETURN HOME is the
       // only room control besides petting the player's MEGU.
       if (this.visitingHouse || this.friendHouseTransition) return;
+      if (MeguRyokan.enrolled() && !['store','options'].includes(kind)) return;
       if (GAME_ATTRIBUTES.inDaycare === true && !['care','store','options'].includes(kind)) return;
       if (!this.prepareForExternalInteraction(true)) return;
       const menuConfig = {
@@ -236,10 +171,12 @@ Object.assign(Main.prototype, {
             if (!playerMeguDef) return;
             this.closeFooterMenu(); this.scene.pause('default');
             this.scene.launch('SurfMode', { playerMeguDef }); this.scene.bringToTop('SurfMode');
-          } } // Surfing.
+          } }, // Surfing.
+          { x: 487, y: 405, action: () => this.openFarmRoom() },
+          { x: 68, y: 535, action: () => this.openRyokan() }
         ];
         outingItems.forEach((item, index) => {
-          const cfg = MeguMenuLayouts.button(this, 'outing', ['sumo','jockey','ball_toss','jump_rope','adventure','walk','photo','invite_friend','visit_friend','gym','surf'][index], {x:item.x,y:item.y,width:85,height:85});
+          const cfg = MeguMenuLayouts.button(this, 'outing', ['sumo','jockey','ball_toss','jump_rope','adventure','walk','photo','invite_friend','visit_friend','gym','surf','farm','ryokan'][index], {x:item.x,y:item.y,width:85,height:85});
           const x = cfg.hitboxX ?? cfg.x;
           const y = cfg.hitboxY ?? cfg.y;
           // Exact top-left canvas coordinates and 85x85 dimensions supplied for Outing.
@@ -247,6 +184,10 @@ Object.assign(Main.prototype, {
           const height = cfg.hitboxHeight ?? cfg.height;
           const zone = this.add.zone(x + width / 2, y + height / 2, width, height)
             .setScrollFactor(0).setDepth(34).setInteractive({ useHandCursor: true });
+          if (index === 11 || index === 12) {
+            objects.push(this.add.rectangle(x+width/2,y+height/2,width,height,0xb7df83).setStrokeStyle(2,0x52773a).setScrollFactor(0).setDepth(33));
+            objects.push(this.add.text(x+width/2,y+height/2,index===11?'Farm':'Ryokan',{fontFamily:'Arial',fontSize:'20px',color:'#263d20'}).setOrigin(.5).setScrollFactor(0).setDepth(33.1));
+          }
           zone.on('pointerdown', item.action);
           objects.push(zone);
         });
@@ -390,6 +331,15 @@ Object.assign(Main.prototype, {
           const cfg=MeguMenuLayouts.button(this,'store',['food','furniture','background','special','sell_furniture'][index],{x:item.x,y:item.y,width:85,height:85});
           addStoreHotspot(cfg.hitboxX ?? cfg.x,cfg.hitboxY ?? cfg.y,cfg.hitboxWidth ?? cfg.width,cfg.hitboxHeight ?? cfg.height,item.action);
         });
+        const vendingButton = this.textures.exists('daycare-enrollment-button')
+          ? this.add.image(250.5, 316.5, 'daycare-enrollment-button').setDisplaySize(85, 85)
+          : this.add.rectangle(250.5, 316.5, 85, 85, 0xe8f0dc).setStrokeStyle(2, 0x78866d);
+        vendingButton.setScrollFactor(0).setDepth(49);
+        const vendingLabel = this.add.text(250.5, 316.5, 'Vending\nmachine', {
+          fontFamily: 'Arial', fontSize: '13px', color: '#000000', align: 'center'
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(50);
+        objects.push(vendingButton, vendingLabel);
+        addStoreHotspot(208, 274, 85, 85, () => this.openVendingMachine());
         const storeClose=MeguMenuLayouts.button(this,'store','close',{x:522,y:728,width:49,height:37});
         addStoreHotspot(storeClose.hitboxX ?? storeClose.x,storeClose.hitboxY ?? storeClose.y,storeClose.hitboxWidth ?? storeClose.width,storeClose.hitboxHeight ?? storeClose.height,() => this.closeFooterMenu());
       }
@@ -473,7 +423,7 @@ Object.assign(Main.prototype, {
         addSettingsHotspot(522, 728, 49, 37, () => this.closeFooterMenu(), 'SETTINGS QUIT');
       }
     },
-    initializeHomeNavigationControls() {
+initializeHomeNavigationControls() {
       // Sumo stat training is available in the dedicated Gym mode.
       this.homeSumoTrainingButtons = null;
       // Developer-only Sumo controls are restricted to tester/admin accounts.
@@ -512,5 +462,23 @@ Object.assign(Main.prototype, {
       this.meguMenuButton = MeguMenuLayouts.zone(this,'footer','megu',{x:380,y:850,width:113,height:92})
         .setDepth(20).setInteractive({ useHandCursor: true });
       this.meguMenuButton.on('pointerdown', () => this.openFooterMenu('megu'));
-    },
+    }
+});
+
+Object.assign(Main.prototype, {
+addCareMenuHotspot(objects, x, y, width, height, action) {
+      // Care controls are fixed to the canvas, not the scrolling world. Keep
+      // their hit areas in screen space and above the artwork/shade so clicks
+      // always reach the intended action.
+      const zone = this.add.zone(x + width / 2, y + height / 2, width, height)
+        .setScrollFactor(0)
+        .setDepth(34)
+        .setInteractive({ useHandCursor: true });
+      zone.on('pointerdown', (pointer, localX, localY, event) => {
+        if (event && event.stopPropagation) event.stopPropagation();
+        this.handleCareMenuAction(action);
+      });
+      objects.push(zone);
+      return zone;
+    }
 });

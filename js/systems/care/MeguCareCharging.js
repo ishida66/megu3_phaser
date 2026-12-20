@@ -1,8 +1,6 @@
 /* MeguCareCharging: Main-scene methods extracted from game.js. */
 Object.assign(Main.prototype, {
-    openNameChangeUi() {
-      MeguRoomCommon.openProfile();
-    },
+    
     openChargingRoom() {
       if (this.chargingRoomActive || this.chargingRoomClosing) return;
       this.closeFooterMenu();
@@ -41,17 +39,18 @@ Object.assign(Main.prototype, {
             .setScrollFactor(0).setDepth(50020).setInteractive({ useHandCursor: true });
           zone.on('pointerdown', (pointer, localX, localY, event) => {
             if (event && event.stopPropagation) event.stopPropagation();
+            if (this.medicineConfirmationObjects || this.menuOpen || this.evolutionTransition?.active || this.chargingRoomClosing) return;
             callback();
           });
           add(zone);
           return zone;
         };
   
-        addButton('random_evolution', 340, 42, 85, 85, () => this.evolveRandom());
-        addButton('devolution', 340, 127, 85, 85, () => this.devolution());
+        addButton('random_evolution', 340, 42, 85, 85, () => this.confirmChargingAction('randomly evolve', 'betaVoltamin', 'Beta-Voltamin', () => this.evolveRandom()));
+        addButton('devolution', 340, 127, 85, 85, () => this.confirmChargingAction('devolve', 'devoMedicine', 'Devolution Medicine', () => this.devolution()));
         addButton('super_devolution', 340, 212, 85, 85, () => this.openSuperDevolutionPicker());
         addButton('super_evolution', 340, 297, 85, 85, () => this.openSuperEvolutionMenu());
-        addButton('shiny', 340, 382, 85, 85, () => this.toggleShinyForm());
+        addButton('shiny', 340, 382, 85, 85, () => this.confirmChargingAction('change shiny form', 'rainbowZ', 'Rainbow Z', () => this.toggleShinyForm()));
   
         const powerKey = GAME_ATTRIBUTES.allowEvolution ? 'daily-powercharge-1' : 'daily-powercharge-0';
         const powerHitbox = MeguMenuLayouts.button(this,'charging_room','evolution_toggle',{x:340,y:467,width:85,height:85});
@@ -67,6 +66,7 @@ Object.assign(Main.prototype, {
           this.chargingRoomPowerImage = power;
         }
         addButton('evolution_toggle',powerHitbox.x, powerHitbox.y, powerHitbox.width, powerHitbox.height, () => {
+          this.confirmChargingAction(GAME_ATTRIBUTES.allowEvolution ? 'disable evolution' : 'enable evolution', null, null, () => {
           GAME_ATTRIBUTES.allowEvolution = !GAME_ATTRIBUTES.allowEvolution;
           if (!GAME_ATTRIBUTES.allowEvolution) this.pendingFullChargeEvolution = false;
           const key = GAME_ATTRIBUTES.allowEvolution ? 'daily-powercharge-1' : 'daily-powercharge-0';
@@ -81,6 +81,7 @@ Object.assign(Main.prototype, {
             // Also handle a fourth charge already stored before the toggle.
             if (Number(GAME_ATTRIBUTES.charge) >= 4) this.addEvolutionCharge?.(0);
           }
+          });
         });
         addButton('close', 449, 530, 63, 52, () => this.closeChargingRoom());
   
@@ -93,6 +94,23 @@ Object.assign(Main.prototype, {
         });
         camera.fadeOut(300, 0, 0, 0);
       } else buildRoom();
+    },
+    confirmChargingAction(action, itemKey, itemName, onConfirm) {
+      if (this.medicineConfirmationObjects || !this.chargingRoomActive || this.chargingRoomClosing) return;
+      const quantity = itemKey ? Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[itemKey]) || 0)) : 0;
+      this.openMedicineConfirmation(itemKey, {
+        swapButtons: true,
+        message: `Do you want to ${action}?\nCosts ${itemKey ? `1 ${itemName} (have ${quantity})` : 'nothing (free)'}.`,
+        description: '',
+        onConfirm: () => {
+          if (!this.chargingRoomActive || this.chargingRoomClosing || this.evolutionTransition?.active) return;
+          if (itemKey && !(Number(GAME_ATTRIBUTES[itemKey]) >= 1)) {
+            this.showMedicineNotice(`You need ${itemName}`);
+            return;
+          }
+          onConfirm();
+        }
+      });
     },
     closeChargingRoom(afterClose = null) {
       if (!this.chargingRoomActive || this.chargingRoomClosing) return;

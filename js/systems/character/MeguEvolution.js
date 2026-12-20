@@ -267,6 +267,7 @@ Object.assign(Main.prototype, {
     if (transition.newBase) transition.newBase.setVisible(true).setAlpha(1);
     if (transition.newEyes) transition.newEyes.setVisible(true).setAlpha(1);
     if (commit) {
+      recordMeguDiscovery();
       carryMeguCompetitionProgress(GAME_ATTRIBUTES.petId, GAME_ATTRIBUTES.shiny === true,
         transition.reason === 'shiny' ? GAME_ATTRIBUTES.petId : (transition.newPetId || transition.newKey),
         transition.reason === 'shiny' && transition.newKey.startsWith('IDX'));
@@ -716,4 +717,265 @@ Object.assign(Main.prototype, {
     }
     return true;
   }
+});
+
+Object.assign(Main.prototype, {
+normalizeMeguId(value) {
+      return String(value == null ? '' : value)
+        .replace(/^ID/i, '').replace(/\D/g, '').replace(/^0+/, '') || '0';
+    },
+findCharacterIndexById(id) {
+      const wanted = this.normalizeMeguId(id);
+      return (this.characterDefs || []).findIndex(def => this.normalizeMeguId(def && def.id) === wanted);
+    },
+recordMeguIdHistory(...ids) {
+      const history = Array.isArray(GAME_ATTRIBUTES.pastPetIds) ? GAME_ATTRIBUTES.pastPetIds.slice() : [];
+      const seen = new Set(history.map(value => String(value).toUpperCase()));
+      ids.forEach(value => {
+        const id = String(value == null ? '' : value).trim();
+        if (!id) return;
+        const key = id.toUpperCase();
+        if (!seen.has(key)) { history.push(id); seen.add(key); }
+      });
+      GAME_ATTRIBUTES.pastPetIds = history;
+      return history;
+    },
+switchMeguById(id, reason = 'character change', cost = {}) {
+      const nextIndex = this.findCharacterIndexById(id);
+      if (nextIndex < 0) {
+        console.warn(`[MEGU] Cannot ${reason}: character ID ${id} is not available in the loaded character roster.`);
+        return false;
+      }
+      const nextDef = this.characterDefs[nextIndex];
+      const nextId = String(nextDef.id);
+      const currentDef = this.characterDefs[getCharacterIndex(this.characterDefs)] || null;
+      if (currentDef && this.normalizeMeguId(currentDef.id) === this.normalizeMeguId(nextId)) return false;
+  
+      // Evolution and devolution use the dedicated 17-second transformation scene.
+      if (reason === 'evolve' || reason === 'devolve' || reason === 'superDevolve') {
+        return this.startEvolutionTransition(nextIndex, reason, cost);
+      }
+  
+      this.characterMenuBgmShouldResume = !!(this.audioUnlocked || (this.bgmSound && this.bgmSound.isPlaying));
+      this.pendingCharacterBgmResume = true;
+      if (this.bgmSound && this.bgmSound.isPlaying) this.bgmSound.stop();
+      if (this.characterChangingSound && this.characterChangingSound.isPlaying) this.characterChangingSound.stop();
+      if (this.characterCompleteSound) this.playMenuSound(this.characterCompleteSound, this.sfxVolume);
+  
+      recordMeguDiscovery();
+      this.recordMeguIdHistory(currentDef && currentDef.id, nextId);
+      carryMeguCompetitionProgress(GAME_ATTRIBUTES.petId, GAME_ATTRIBUTES.shiny === true, nextId, false);
+      GAME_ATTRIBUTES.petId = nextId;
+      GAME_ATTRIBUTES.shiny = false;
+      this.applyCurrentMeguWeightBounds();
+      save();
+      this.updateGameAttributeDisplay();
+  
+      if (this.meguRenderer) this.meguRenderer.setBodyVisible(false);
+      if (this.meguRenderer) this.meguRenderer.setEyesVisible(false);
+      this.requestCharacterAtlas(nextDef, true);
+      if (this.textures.exists(nextId) && this.pendingCharacterBgmResume && this.activeCharacterTextureKey !== nextId) {
+        this.pendingCharacterBgmResume = false;
+        this.resumeBgmAfterCharacterMenu();
+      }
+      return true;
+    }
+});
+
+Object.assign(Main.prototype, {
+playDailyChargeAnimation() {
+      const textureKeys = ['daily-powercharge-0', 'daily-powercharge-1'];
+      if (!textureKeys.every(key => this.textures.exists(key))) {
+        console.warn('[MEGU] Daily charge animation textures are not loaded:', textureKeys);
+        return;
+      }
+  
+      // Clean up any interrupted/previous run before creating this sequence.
+      const previous = this.dailyChargeAnimationRun;
+      if (previous) previous.cleanup();
+  
+      // Center both overlays within the main 640x642 gameplay area.
+      const chargeCenterX = W / 2;
+      const chargeCenterY = PLAY_AREA_H / 2;
+      const first = this.add.image(chargeCenterX, chargeCenterY, textureKeys[0])
+        .setOrigin(0.5).setScale(1).setAlpha(0)
+        .setScrollFactor(0).setDepth(10000);
+      const second = this.add.image(chargeCenterX, chargeCenterY, textureKeys[1])
+        .setOrigin(0.5).setScale(1).setAlpha(0)
+        .setScrollFactor(0).setDepth(10001);
+  
+      const run = {
+        images: [first, second],
+        tweens: [],
+        timers: [],
+        finished: false,
+        cleanup: null
+      };
+      const cleanup = () => {
+        if (run.finished) return;
+        run.finished = true;
+        run.timers.forEach(timer => {
+          if (timer && timer.remove) timer.remove(false);
+          else if (timer && timer.destroy) timer.destroy();
+        });
+        run.tweens.forEach(tween => {
+          if (tween && tween.stop) tween.stop();
+        });
+        this.tweens.killTweensOf(run.images);
+        run.images.forEach(image => {
+          if (image && image.active) image.destroy();
+        });
+        run.timers.length = 0;
+        run.tweens.length = 0;
+        run.images.length = 0;
+        if (this.dailyChargeAnimationRun === run) this.dailyChargeAnimationRun = null;
+      };
+      run.cleanup = cleanup;
+      this.dailyChargeAnimationRun = run;
+  
+      const delay = (duration, callback) => {
+        const timer = this.time.delayedCall(duration, () => {
+          run.timers = run.timers.filter(item => item !== timer);
+          if (!run.finished) callback();
+        });
+        run.timers.push(timer);
+      };
+      const fade = (target, alpha, duration, onComplete) => {
+        const tween = this.tweens.add({
+          targets: target,
+          alpha,
+          duration,
+          ease: 'Linear',
+          onComplete: () => {
+            run.tweens = run.tweens.filter(item => item !== tween);
+            if (!run.finished && onComplete) onComplete();
+          }
+        });
+        run.tweens.push(tween);
+      };
+  
+      // 00 fades in and holds for 1.5s. Start 01's fade-in 75ms
+      // before fading 00 out, creating a slightly staggered crossfade.
+      fade(first, 1, 150, () => {
+        delay(1500, () => {
+          let completed = 0;
+          const onCrossfadeComplete = () => {
+            completed += 1;
+            if (completed === 2) {
+              delay(2000, () => fade(second, 0, 150, () => {
+                const onComplete = run.onComplete;
+                cleanup();
+                if (onComplete) onComplete();
+              }));
+            }
+          };
+          fade(second, 1, 150, onCrossfadeComplete);
+          delay(75, () => fade(first, 0, 150, onCrossfadeComplete));
+        });
+      });
+  
+      // Also release every timer, tween, and image if the scene is shut down.
+      run.shutdownHandler = cleanup;
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    }
+});
+
+Object.assign(Main.prototype, {
+closeMedicineConfirmation() {
+      const modal = this.medicineConfirmationObjects;
+      this.medicineConfirmationObjects = null;
+      if (modal) modal.forEach(object => { if (object && object.active) object.destroy(); });
+    },
+openMedicineConfirmation(itemKey, custom = null) {
+      this.closeMedicineConfirmation();
+      if (!custom) this.closeFooterMenu();
+      const objects = [];
+      this.medicineConfirmationObjects = objects;
+      const add = object => { objects.push(object); return object; };
+      const cx = W / 2, cy = H / 2;
+      const depth = 100100;
+      const shade = add(this.add.rectangle(cx, cy, W, H, 0x000000, 0.72)
+        .setScrollFactor(0).setDepth(depth).setInteractive());
+      shade.on('pointerdown', (pointer, x, y, event) => {
+        if (event && event.stopPropagation) event.stopPropagation();
+      });
+      const panel = add(this.add.image(cx, cy, 'level-reward-message-bg')
+        .setScrollFactor(0).setDepth(depth + 1));
+      // The shared medium message artwork is 470x330 at its intended canvas size.
+      panel.setDisplaySize(470, 330);
+      const top = cy - 165;
+      const medicines = {
+        elixir: { name: 'Elixir', icon: 'elixir-confirm-icon', description: 'Restore health and satiety to max.' },
+        voltamin: { name: 'Voltamin', icon: 'voltamin-confirm-icon', description: 'Restore electricity to 99 W (3 charges).' },
+        voltaminLite: { name: 'Voltamin-Lite', icon: 'voltamin-lite-confirm-icon', description: 'Add one charge, up to 99 W (3 charges).' }
+      };
+      const medicine = custom || medicines[itemKey];
+      if (!medicine) return;
+      const quantity = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[itemKey]) || 0));
+      if (medicine.icon) {
+      const icon = add(this.add.image(cx, top + 77, medicine.icon)
+        .setScrollFactor(0).setDepth(depth + 2));
+      const iconScale = Math.min(1, 68 / Math.max(icon.width, icon.height));
+      icon.setScale(iconScale);
+      }
+      add(this.add.text(cx, top + 137, custom ? custom.message : `Do you want to use ${medicine.name}? Holds: ${quantity}`, {
+        fontFamily: 'sans-serif', fontSize: '16px', color: '#c9ff9f',
+        stroke: '#18351b', strokeThickness: 3, align: 'center',
+        wordWrap: { width: 424 }
+      }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 2));
+      add(this.add.text(cx, top + 197, medicine.description, {
+        fontFamily: 'sans-serif', fontSize: '16px', color: '#c9ff9f',
+        stroke: '#18351b', strokeThickness: 3, align: 'center',
+        lineSpacing: 5, wordWrap: { width: 420 }
+      }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 2));
+      const buttonWidth = 78, buttonHeight = 54, gap = 6;
+      const buttonY = top + 287;
+      const buttonOffset = (buttonWidth + gap) / 2;
+      const okX = cx + (custom?.swapButtons ? buttonOffset : -buttonOffset);
+      const cancelX = cx + (custom?.swapButtons ? -buttonOffset : buttonOffset);
+      const makeButton = (x, texture, callback) => {
+        const button = add(this.add.image(x, buttonY, texture)
+          .setDisplaySize(buttonWidth, buttonHeight)
+          .setScrollFactor(0).setDepth(depth + 3)
+          .setInteractive({ useHandCursor: true }));
+        button.on('pointerdown', (pointer, localX, localY, event) => {
+          if (event && event.stopPropagation) event.stopPropagation();
+          // Destroy first, even if the medicine fails (e.g. inventory is empty).
+          this.closeMedicineConfirmation();
+          callback();
+        });
+      };
+      makeButton(okX, 'elixir-confirm-ok', () => custom ? custom.onConfirm() : this.useMeguMedicine(itemKey));
+      makeButton(cancelX, 'elixir-confirm-close', () => custom?.onCancel?.());
+    }
+});
+
+Object.assign(Main.prototype, {
+checkDailyCharge() {
+        if (GAME_ATTRIBUTES.inDaycare === true) return;
+        // Do not award against the temporary local attributes while Supabase
+        // is still loading the authenticated player's cloud save.
+        if (typeof meguCloudReady !== 'undefined' && !meguCloudReady) return;
+        const now = new Date();
+        // One charge per local calendar day, beginning with the first login.
+        // Disabling evolution must not block ordinary daily charging below 3.
+        // At 3, hold the reward until evolution is enabled, rather than
+        // consuming the day or awarding the evolution-triggering fourth charge.
+        const today = localCalendarDay(now);
+        if (GAME_ATTRIBUTES.lastDailyChargeDay === today) return;
+        const currentCharge = Phaser.Math.Clamp(Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0), 0, 4);
+        if (GAME_ATTRIBUTES.allowEvolution === false && currentCharge >= 3) return;
+        // At three charges, the natural daily reward MUST reach four and
+        // start evolution. Only an already pending fourth charge blocks a
+        // second daily award.
+        if (currentCharge >= 4) {
+          this.addEvolutionCharge(0); // Resume an interrupted evolution.
+          return;
+        }
+        // Award first, then mark the day as claimed. Medicine has its own
+        // capped path and must never be used for this daily reward.
+        this.addEvolutionCharge(1);
+        GAME_ATTRIBUTES.lastDailyChargeDay = today;
+        persistGameAttributes();
+      }
 });

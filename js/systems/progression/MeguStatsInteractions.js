@@ -33,70 +33,7 @@ Object.assign(Main.prototype, {
 /* ===== Merged from MeguStatsInteractions.js ===== */
 /* MeguStatsInteractions: stress actions, editable stats strings, and attribute helpers. */
 Object.assign(Main.prototype, {
-    stressActionLabel(action = GAME_ATTRIBUTES.stressAction) {
-      const labels = { pet8:'Get petted 8 times', eat:'Eat', bath:'Take a bath', buyFurniture:'Buy new furniture', sumo:'Play sumo', jumpRope:'Jump rope', ballToss:'Play ball toss', jockey:'Race in jockey', inviteFriend:'Invite a friend', visitFriend:'Visit a friend house' };
-      return labels[action] || '';
-    },
-    ensureStressAssignment() {
-      const now = Date.now();
-      if ((Number(GAME_ATTRIBUTES.stressNextAt) || 0) > now) return;
-      const actions = ['pet8','eat','bath','buyFurniture','sumo','jumpRope','ballToss','jockey','inviteFriend','visitFriend'];
-      const previous = String(GAME_ATTRIBUTES.stressAction || '');
-      let next = Phaser.Utils.Array.GetRandom(actions);
-      if (next === previous) next = Phaser.Utils.Array.GetRandom(actions.filter(action => action !== previous));
-      GAME_ATTRIBUTES.stressAction = next;
-      GAME_ATTRIBUTES.stress = this.stressActionLabel(next);
-      GAME_ATTRIBUTES.stressPetCount = 0;
-      GAME_ATTRIBUTES.stressNextAt = now + 3600000;
-      this.refreshBaseStatsValues(); save();
-    },
-    consumeStressAction(action) {
-      if (String(GAME_ATTRIBUTES.stressAction || '') !== action) return 0;
-      const maxFriendship = Math.max(0, Number(GAME_ATTRIBUTES.max_friendship) || this.getFriendshipRequirement(GAME_ATTRIBUTES.level));
-      const bonus = Math.max(1, Math.round(maxFriendship * 0.30));
-      GAME_ATTRIBUTES.stressAction = ''; GAME_ATTRIBUTES.stress = ''; GAME_ATTRIBUTES.stressPetCount = 0;
-      this.refreshBaseStatsValues(); save(); return bonus;
-    },
-    completeStressAction(action) {
-      if (this.stressCelebrationActive) return false;
-      const bonus = this.consumeStressAction(action); if (!bonus) return false;
-      this.addFriendship(bonus, 'stress'); this.beginStressCelebration(bonus); return true;
-    },
-    beginStressCelebration(reward, heartKey = null) {
-      if (this.stressCelebrationActive) return;
-      const gain = Math.max(0, Math.trunc(Number(reward) || 0));
-      this.stressCelebrationActive = true; this.stressPreviousMovementStopped = !!this.movementStopped;
-      this.movementStopped = true; this.wander = false; this.clickMoveActive = false;
-      if (this.pet && this.target) { this.target.x = this.pet.x; this.target.y = this.pet.y; }
-      if (this.pettingActive) this.endPetting();
-      const activeDef = this.characterDefs && this.characterDefs[getCharacterIndex(this.characterDefs)];
-      const atlasKey = activeDef ? meguTextureKey(activeDef.id, GAME_ATTRIBUTES.shiny === true) : 'ID1';
-      const atlas = this.textures.exists(atlasKey) ? this.textures.get(atlasKey) : null;
-      this.petClickFrame = atlas ? ([`${atlasKey}_10-2x`, `${atlasKey}_10`].find(frame => atlas.has(frame)) || null) : null;
-      this.petClickUntil = this.time.now + 3000; this.joyUntil = this.time.now + 3000;
-      this.popHeart(heartKey, gain);
-      const idDigits = String(atlasKey).match(/\d+/); const meguId = idDigits ? String(Number(idDigits[0])) : '';
-      const meguSize = this.meguSizesById && this.meguSizesById.get(meguId) || '1';
-      const happySound = meguSize === '3' ? this.happySound3 : meguSize === '2' ? this.happySound2 : this.happySound1;
-      (this.meguVoiceSounds || []).forEach(sound => { if (sound && sound.isPlaying) sound.stop(); });
-      [this.happySound1, this.happySound2, this.happySound3].forEach(sound => { if (sound && sound.isPlaying) sound.stop(); });
-      if (this.audioUnlocked && happySound) { happySound.setVolume(this.sfxVolume); happySound.play(); }
-      this.stressPreviousInputEnabled = !this.input || this.input.enabled !== false;
-      this.stressPreviousKeyboardEnabled = !this.input || !this.input.keyboard || this.input.keyboard.enabled !== false;
-      if (this.input) this.input.enabled = false;
-      if (this.input && this.input.keyboard) this.input.keyboard.enabled = false;
-      if (this.stressCelebrationTimer) this.stressCelebrationTimer.remove(false);
-      this.stressCelebrationTimer = this.time.delayedCall(3000, () => {
-        this.stressCelebrationTimer = null; this.stressCelebrationActive = false;
-        this.movementStopped = this.stressPreviousMovementStopped;
-        if (this.input) this.input.enabled = this.stressPreviousInputEnabled;
-        if (this.input && this.input.keyboard) this.input.keyboard.enabled = this.stressPreviousKeyboardEnabled;
-        this.petClickUntil = 0; this.petClickFrame = null; this.joyUntil = 0;
-        this.nextMoveStepAt = this.time.now + 500;
-      });
-      save();
-    },
-    extractMessageOptions(data, listKey) {
+extractMessageOptions(data, listKey) {
       const root = data && data.application && typeof data.application === 'object'
         ? data.application : (data || {});
       const source = root[listKey];
@@ -149,7 +86,7 @@ Object.assign(Main.prototype, {
       }
       return result;
     },
-    openStatsStringPicker(attribute, listKey, titleText) {
+openStatsStringPicker(attribute, listKey, titleText) {
       if (this.statsStringPickerObjects && this.statsStringPickerObjects.length) return;
       const allOptions = this.statsStringOptions && this.statsStringOptions[listKey] || [];
       const isHonorPicker = attribute === 'honorSelectedIndex' && listKey === 'honor';
@@ -181,12 +118,12 @@ Object.assign(Main.prototype, {
         }
       });
     },
-    closeStatsStringPicker() {
+closeStatsStringPicker() {
       this.statsStringPickerScope?.destroy();
       this.statsStringPickerScope = null;
       this.statsStringPickerObjects = null;
     },
-    currentGameAttributeSnapshot() {
+currentGameAttributeSnapshot() {
       const activeDef = this.characterDefs && this.characterDefs[getCharacterIndex(this.characterDefs)];
       if (activeDef && activeDef.id) GAME_ATTRIBUTES.petId = String(activeDef.id);
       const localizedPetRecord = this.localizedRecord && this.characterRecordsById
@@ -195,13 +132,12 @@ Object.assign(Main.prototype, {
       GAME_ATTRIBUTES.age = calendarDaysBetween(GAME_ATTRIBUTES.birthday);
       return GAME_ATTRIBUTES;
     },
-    getFriendshipRequirement(level) {
+getFriendshipRequirement(level) {
       const normalizedLevel = Math.max(0, Math.trunc(Number(level) || 0));
       // Level 0 is reserved for the debug reset; use the level-1 threshold to
       // let the first friendship gain advance it into the normal level range.
       const tableLevel = Math.max(1, normalizedLevel);
       const configured = Number(this.levelFriendshipTable && this.levelFriendshipTable[String(tableLevel)]);
       return Number.isFinite(configured) && configured > 0 ? Math.round(configured) : Math.max(1, 4 * tableLevel * tableLevel);
-    },
-
+    }
 });

@@ -70,3 +70,211 @@ Object.assign(Main.prototype, {
       cancel.on('pointerdown', close);
     },
 });
+
+Object.assign(Main.prototype, {
+initializeDebugControls() {
+    this.gameAttributesPanel = null;
+    this.gameAttributesText = null;
+    this.setSatietyZeroButton = this.add.text(278, 12, 'Satiety = 0', {
+      fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+      backgroundColor: '#8A3D35', padding: { x: 7, y: 5 }
+    }).setOrigin(0, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+    this.setSatietyZeroButton.on('pointerdown', (pointer, localX, localY, event) => {
+      if (event && event.stopPropagation) event.stopPropagation();
+      if (typeof meguHasRole !== 'function' || !meguHasRole('tester')) return;
+      GAME_ATTRIBUTES.satiety = 0;
+      save();
+      this.updateGameAttributeDisplay();
+    });
+
+    this.setHealthZeroButton = this.add.text(365, 12, 'Health = 0', {
+      fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+      backgroundColor: '#8A3D35', padding: { x: 7, y: 5 }
+    }).setOrigin(0, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+    this.setHealthZeroButton.on('pointerdown', (pointer, localX, localY, event) => {
+      if (event && event.stopPropagation) event.stopPropagation();
+      if (typeof meguHasRole !== 'function' || !meguHasRole('tester')) return;
+      GAME_ATTRIBUTES.health = 0;
+      save();
+      this.updateGameAttributeDisplay();
+    });
+    this.resetLevelFriendshipButton = this.add.text(278, 42, 'Level = 0', {
+      fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+      backgroundColor: '#8A3D35', padding: { x: 7, y: 5 }
+    }).setOrigin(0, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+    this.resetLevelFriendshipButton.on('pointerdown', (pointer, localX, localY, event) => {
+      if (event && event.stopPropagation) event.stopPropagation();
+      if (typeof meguHasRole !== 'function' || !meguHasRole('tester')) return;
+      GAME_ATTRIBUTES.level = 0;
+      GAME_ATTRIBUTES.friendship = 0;
+      GAME_ATTRIBUTES.max_friendship = this.getFriendshipRequirement(0);
+      save();
+      this.updateGameAttributeDisplay();
+    });
+    this.giveAllInventoryDebugButton = this.add.text(365, 42, 'Give 99 of all', {
+      fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+      backgroundColor: '#356B4A', padding: { x: 7, y: 5 }
+    }).setOrigin(0, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+    this.giveAllInventoryDebugButton.on('pointerdown', (pointer, localX, localY, event) => {
+      if (event && event.stopPropagation) event.stopPropagation();
+      if (typeof meguHasRole !== 'function' || !meguHasRole('tester')) return;
+      (this.foodDefs || []).forEach(item => this.addFoodToInventory(item.id, 99, 'game'));
+      (this.furnitureDefs || []).forEach(item => this.addFurnitureToInventory(item.id, 99, 'game'));
+      (MEGU_CONSUMABLE_ITEM_KEYS || []).forEach(key => {
+        GAME_ATTRIBUTES[key] = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[key]) || 0)) + 99;
+      });
+      const houseIds = (BG || []).map(item => String(item.id));
+      GAME_ATTRIBUTES.unlocked_backgrounds = [...new Set([
+        ...(GAME_ATTRIBUTES.unlocked_backgrounds || []).map(String), ...houseIds
+      ])];
+      save();
+      this.updateMedicineHud?.();
+      if (this.foodOpen) this.updateFoodMenu();
+      if (this.fOpen) this.updateFurnitureMenu();
+    });
+    this.clearInventoryAndHousesDebugButton = this.add.text(278, 72, 'Clear inventory + houses', {
+      fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+      backgroundColor: '#8A3D35', padding: { x: 7, y: 5 }
+    }).setOrigin(0, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+    this.clearInventoryAndHousesDebugButton.on('pointerdown', (pointer, localX, localY, event) => {
+      if (event && event.stopPropagation) event.stopPropagation();
+      if (typeof meguHasRole !== 'function' || !meguHasRole('tester')) return;
+      GAME_ATTRIBUTES.food_store = [];
+      GAME_ATTRIBUTES.furniture_store = [];
+      (MEGU_CONSUMABLE_ITEM_KEYS || []).forEach(key => { GAME_ATTRIBUTES[key] = 0; });
+      GAME_ATTRIBUTES.furn = [];
+      // Remove saved house-memory cards as well as owned house unlocks.
+      try { localStorage.removeItem(HOUSE_LAYOUTS_KEY); } catch (error) {
+        console.warn('[MEGU] Could not clear saved house layouts:', error);
+      }
+      const firstHouseId = BG && BG.length ? String(BG[0].id) : '1';
+      GAME_ATTRIBUTES.unlocked_backgrounds = [firstHouseId];
+      GAME_ATTRIBUTES.bg = 0;
+      if (this.roomBg && this.roomBg.active && BG && BG[0] && this.textures.exists(BG[0].key)) {
+        this.roomBg.setTexture(BG[0].key).setOrigin(0, 0).setDisplaySize(640, 640).setVisible(true);
+        this.activeBackgroundKey = BG[0].key;
+      }
+      (this.furnitureSprites || []).forEach(sprite => { if (sprite && sprite.active) sprite.destroy(); });
+      (this.furniturePositionLabels || []).forEach(label => { if (label && label.active) label.destroy(); });
+      (this.furnitureAnimationFrameLabels || []).forEach(label => { if (label && label.active) label.destroy(); });
+      this.furnitureSprites = [];
+      this.furniturePositionLabels = [];
+      this.furnitureAnimationFrameLabels = [];
+      save();
+      this.updateMedicineHud?.();
+      this.updateGameAttributeDisplay();
+      if (this.foodOpen) this.updateFoodMenu();
+      if (this.fOpen) this.updateFurnitureMenu();
+      if (this.bOpen) this.updateBackgroundMenu();
+    });
+    this.addFiftyLevelsFriendshipDebugButton = this.add.text(278, 102, '+50 Levels Friendship', {
+      fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+      backgroundColor: '#356B4A', padding: { x: 7, y: 5 }
+    }).setOrigin(0, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+    this.addFiftyLevelsFriendshipDebugButton.on('pointerdown', (pointer, localX, localY, event) => {
+      if (event && event.stopPropagation) event.stopPropagation();
+      if (typeof meguHasRole !== 'function' || !meguHasRole('tester')) return;
+      if (this.levelUpRewardState) return;
+      const currentLevel = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.level) || 0));
+      const currentProgress = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.friendship) || 0));
+      let friendshipForFiftyLevels = 0;
+      for (let levelOffset = 0; levelOffset < 50; levelOffset += 1) {
+        friendshipForFiftyLevels += this.getFriendshipRequirement(currentLevel + levelOffset);
+      }
+      // Account for current partial progress so this advances exactly 50 levels.
+      const friendshipToAdd = Math.max(0, friendshipForFiftyLevels - currentProgress);
+      this.addFriendship(friendshipToAdd, 'debug-level-boost');
+    });
+    // Tester-only evolution controls, independent of medicine and daily charge.
+    this.debugEvolveButton = this.add.text(278, 132, 'EVOLVE', {
+      fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+      backgroundColor: '#356B4A', padding: { x: 7, y: 5 }
+    }).setOrigin(0, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+    this.debugEvolveButton.on('pointerdown', (pointer, x, y, event) => {
+      event?.stopPropagation?.();
+      if (typeof meguHasRole !== 'function' || !meguHasRole('tester')) return;
+      if (this.evolutionTransition?.active || this.evolutionPickerObjects?.length) return;
+      const current = this.characterDefs[getCharacterIndex(this.characterDefs)];
+      const candidates = this.getEvolutionCandidates(String(current?.id || GAME_ATTRIBUTES.petId || ''));
+      if (candidates.length > 1) this.openEvolutionPicker(candidates);
+      else if (candidates.length === 1) this.switchMeguById(candidates[0], 'evolve'); else if (!candidates.length) this.showTopMessage('No evolution available');
+    });
+    this.debugDevolveButton = this.add.text(365, 132, 'DEVOLVE', {
+      fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+      backgroundColor: '#8A3D35', padding: { x: 7, y: 5 }
+    }).setOrigin(0, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+    this.debugDevolveButton.on('pointerdown', (pointer, x, y, event) => {
+      event?.stopPropagation?.();
+      if (typeof meguHasRole !== 'function' || !meguHasRole('tester')) return;
+      if (this.evolutionTransition?.active || this.evolutionPickerObjects?.length) return;
+      const current = this.characterDefs[getCharacterIndex(this.characterDefs)];
+      const key = this.normalizeMeguId(String(current?.id || GAME_ATTRIBUTES.petId || ''));
+      const row = (this.meguDescriptionRows || []).find(item =>
+        this.normalizeMeguId(item?.id) === key);
+      const previous = String(row?.degeneration ?? '').trim();
+      if (!previous || !this.switchMeguById(previous, 'devolve')) this.showTopMessage('No previous evolution available');
+    });
+    // Tester-only charging controls. Use the same path as a normal charge so
+    // the power-charge animation and evolution threshold remain consistent.
+    this.debugGiveChargeButton = this.add.text(278, 162, '+1 Charge', {
+      fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+      backgroundColor: '#356B4A', padding: { x: 7, y: 5 }
+    }).setOrigin(0, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+    this.debugGiveChargeButton.on('pointerdown', (pointer, x, y, event) => {
+      event?.stopPropagation?.();
+      if (typeof meguHasRole !== 'function' || !meguHasRole('tester')) return;
+      if (this.evolutionTransition?.active || this.pendingFullChargeEvolution || this.evolutionPickerObjects?.length) return;
+      if (GAME_ATTRIBUTES.allowEvolution === false && Number(GAME_ATTRIBUTES.charge) >= 3) return;
+      this.addEvolutionCharge(1);
+      persistGameAttributes();
+      this.updateGameAttributeDisplay();
+    });
+    this.debugRedoDailyLoginButton = this.add.text(365, 162, 'Redo Daily Login', {
+      fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+      backgroundColor: '#356B4A', padding: { x: 7, y: 5 }
+    }).setOrigin(0, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+    this.debugRedoDailyLoginButton.on('pointerdown', (pointer, x, y, event) => {
+      event?.stopPropagation?.();
+      if (typeof meguHasRole !== 'function' || !meguHasRole('tester')) return;
+      if (typeof meguCloudReady !== 'undefined' && !meguCloudReady) return;
+      if (this.evolutionTransition?.active || this.pendingFullChargeEvolution || this.evolutionPickerObjects?.length) return;
+      GAME_ATTRIBUTES.lastDailyChargeDay = '';
+      // Persist the reset even when Allow Charging is disabled or the meter
+      // is full, so the pending daily claim is available later.
+      persistGameAttributes();
+      this.checkDailyCharge?.();
+      this.updateGameAttributeDisplay();
+    });
+    const debugControls = [this.setSatietyZeroButton, this.setHealthZeroButton,
+      this.resetLevelFriendshipButton, this.giveAllInventoryDebugButton,
+      this.clearInventoryAndHousesDebugButton, this.addFiftyLevelsFriendshipDebugButton,
+      this.debugEvolveButton, this.debugDevolveButton,
+      this.debugGiveChargeButton, this.debugRedoDailyLoginButton];
+    const debugAllowed = typeof meguHasRole === 'function' && meguHasRole('tester');
+    debugControls.forEach(control => {
+      control.setVisible(debugAllowed);
+      if (control.input) control.input.enabled = debugAllowed;
+    });
+    if (typeof meguHasRole === 'function' && meguHasRole('tester')) {
+      this.meguHitboxToggleButton = this.add.text(430, 592, 'HITBOXES: OFF', {
+        fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+        backgroundColor: '#49334f', padding: { x: 7, y: 5 }
+      }).setOrigin(0, 0).setDepth(50030).setScrollFactor(0).setInteractive({ useHandCursor: true });
+      this.meguHitboxToggleButton.on('pointerdown', (pointer, localX, localY, event) => {
+        if (event?.stopPropagation) event.stopPropagation();
+        const active = window.meguHitboxDebug?.toggle() || false;
+        this.meguHitboxToggleButton.setText(`HITBOXES: ${active ? 'ON' : 'OFF'}`);
+      });
+    }
+    if (typeof meguHasRole === 'function' && meguHasRole('admin')) {
+      this.meguAdminButton = this.add.text(430, 620, 'ADMIN', {
+        fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+        backgroundColor: '#49334f', padding: { x: 7, y: 5 }
+      }).setOrigin(1, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+      this.meguAdminButton.on('pointerdown', (pointer, localX, localY, event) => {
+        if (event?.stopPropagation) event.stopPropagation();
+        openMeguAdminManager();
+      });
+    }
+  }
+});

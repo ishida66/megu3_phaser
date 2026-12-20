@@ -72,6 +72,18 @@
       "y": 405,
       "width": 85,
       "height": 85
+    },
+    "farm": {
+      "x": 487,
+      "y": 405,
+      "width": 85,
+      "height": 85
+    },
+    "ryokan": {
+      "x": 68,
+      "y": 535,
+      "width": 85,
+      "height": 85
     }
   }
 }

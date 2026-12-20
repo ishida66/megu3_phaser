@@ -60,6 +60,60 @@ Object.assign(Main.prototype, {
       const regularCount = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.regularFlightTicket) || 0));
       const goldenCount = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.goldenFlightTicket) || 0));
       const entries = this.getAdventureEntries();
+      // Preserve the legacy menu as a fallback if the artwork cannot load.
+      if (this.textures.exists('menu-adventure-select')) {
+        const objects = this.beginFooterMenu({ closePickers: true });
+        const add = (object, depth) => {
+          objects.push(object.setDepth(depth).setScrollFactor(0));
+          return object;
+        };
+        const x = (W - 600) / 2;
+        const y = (PLAY_AREA_H - 526) / 2;
+        add(this.add.rectangle(W/2, PLAY_AREA_H/2, W, PLAY_AREA_H, 0x000000, .65).setInteractive(), 40);
+        add(this.add.image(x, y, 'menu-adventure-select').setOrigin(0).setDisplaySize(600, 526), 41);
+        let selected = -1;
+        let locked = false;
+        const rows = [104, 250].map((top, index) => {
+          const count = index === 0 ? regularCount : goldenCount;
+          add(this.add.text(x + 166, y + top + 44, `Holds ${count} tickets`, {
+            fontFamily: 'Arial, sans-serif', fontSize: '18px', color: '#000000', align: 'left'
+          }).setOrigin(0, .5), 43);
+          const hit = add(this.add.rectangle(x + 303.5, y + top + 69.5, 531, 139, 0xffd34f, .001)
+            .setInteractive({ useHandCursor: true }), 44);
+          hit.on('pointerdown', () => {
+            selected = index;
+            rows.forEach((row, i) => row.setStrokeStyle(3, 0xffd34f, i === selected ? 1 : 0));
+            warning.setVisible(false);
+          });
+          return hit;
+        });
+        const warning = add(this.add.text(W/2, y + 417, '', {
+          fontFamily: 'Arial, sans-serif', fontSize: '18px', color: '#8b2020', align: 'center'
+        }).setOrigin(.5).setVisible(false), 45);
+        const showWarning = message => warning.setText(message).setVisible(true);
+        const button = (cx, width, action) => {
+          const hit = add(this.add.rectangle(x + cx, y + 473, width, 50, 0xffffff, .001)
+            .setInteractive({ useHandCursor: true }), 46);
+          hit.on('pointerdown', action);
+        };
+        button(263, 66, () => this.closeFooterMenu());
+        button(332, 60, () => {
+          if (locked) return;
+          if (selected < 0) { showWarning('Select a ticket first.'); return; }
+          if (!entries.length) { showWarning('No adventure destinations are available.'); return; }
+          const key = selected === 0 ? 'regularFlightTicket' : 'goldenFlightTicket';
+          if (Number(GAME_ATTRIBUTES[key]) < 1) {
+            showWarning(selected === 0 ? 'You need 1 Flight Ticket.' : 'You need 1 Golden Flight Ticket.');
+            return;
+          }
+          locked = true;
+          if (selected === 1) { this.openAdventureSelectionMenu(entries); return; }
+          GAME_ATTRIBUTES[key] = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[key]) || 0) - 1);
+          persistGameAttributes();
+          this.launchAdventureEntry(Phaser.Utils.Array.GetRandom(entries));
+        });
+        return;
+      }
       const objects = this.beginFooterMenu();
       const add = obj => { objects.push(obj); return obj; };
       const panelY = H / 2;

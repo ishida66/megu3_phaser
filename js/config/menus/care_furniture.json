@@ -1,0 +1,53 @@
+{
+  "description": "Coordinates in game canvas pixels for menu_care_furniture (assets/menus/menu_care_furniture@2x.png); x/y are top-left for hotspots. Heights include each button's label below the icon.",
+  "buttons": {
+    "furniture": {
+      "x": 137,
+      "y": 208,
+      "width": 85,
+      "height": 140
+    },
+    "editFurniture": {
+      "x": 277,
+      "y": 208,
+      "width": 85,
+      "height": 140
+    },
+    "clearFurniture": {
+      "x": 416,
+      "y": 208,
+      "width": 85,
+      "height": 140
+    },
+    "messageBoard": {
+      "x": 179,
+      "y": 376,
+      "width": 85,
+      "height": 136
+    },
+    "jukebox": {
+      "x": 378,
+      "y": 373,
+      "width": 85,
+      "height": 143
+    },
+    "layoutSave": {
+      "x": 179,
+      "y": 542,
+      "width": 85,
+      "height": 142
+    },
+    "layoutLoad": {
+      "x": 378,
+      "y": 542,
+      "width": 85,
+      "height": 142
+    },
+    "close": {
+      "x": 464,
+      "y": 674,
+      "width": 98,
+      "height": 74
+    }
+  }
+}

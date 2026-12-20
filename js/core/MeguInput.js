@@ -2,8 +2,8 @@
 Object.assign(Main.prototype, {
   initializePetInteractionInput() {
     this.input.on('pointerdown', pointer => {
-      if (GAME_ATTRIBUTES.inDaycare === true) return;
-      if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return;
+      if (this.ryokanFurnitureSession || GAME_ATTRIBUTES.inDaycare === true || MeguRyokan.enrolled()) return;
+      if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.farmRoomActive || this.farmRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return;
       // The level-up reward sequence is modal: its close button is the only
       // accepted input until every queued reward has been dismissed.
       if (this.levelUpRewardState) return;
@@ -45,16 +45,11 @@ Object.assign(Main.prototype, {
       const onCharacter = !uiOpen && this.isPetHit(pointer);
       if (onCharacter) this.beginPetting(pointer);
       else if (this.pettingActive) this.endPetting();
-      if (!this.audioUnlocked || !this.clickSound) return;
-      if (!onCharacter) {
-        this.clickSound.setVolume(this.sfxVolume);
-        this.clickSound.play();
-      }
     });
     this.input.on('pointermove', pointer => {
       if (this.daycareRoomActive && !this.daycareRoomClosing) { if (!this.medicineConfirmationObjects) this.trackPettingMovement(pointer); return; }
-      if (GAME_ATTRIBUTES.inDaycare === true) return;
-      if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return;
+      if (this.ryokanFurnitureSession || GAME_ATTRIBUTES.inDaycare === true || MeguRyokan.enrolled()) return;
+      if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.farmRoomActive || this.farmRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return;
       if (this.isUnifiedMenuBlockingHomeInput() || this.friendHouseTransition) return;
       if (this.visitingHouse) {
         if (this.pettingActive) this.trackPettingMovement(pointer);
@@ -62,8 +57,8 @@ Object.assign(Main.prototype, {
       }
       if (this.bathMode) this.trackBathMovement(pointer); else this.trackPettingMovement(pointer);
     });
-    this.input.on('pointerup', () => { if (this.daycareRoomActive) { this.endPetting(); return; } if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return; if (this.messageBoardUi || this.levelUpRewardState) return; this.endPetting(); this.bathPointerDown = false; this.bathLastPointer = null; });
-    this.input.on('pointerupoutside', () => { if (this.daycareRoomActive) { this.endPetting(); return; } if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return; if (this.messageBoardUi || this.levelUpRewardState) return; this.endPetting(); this.bathPointerDown = false; this.bathLastPointer = null; });
+    this.input.on('pointerup', () => { if (this.daycareRoomActive) { this.endPetting(); return; } if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.farmRoomActive || this.farmRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return; if (this.messageBoardUi || this.levelUpRewardState) return; this.endPetting(); this.bathPointerDown = false; this.bathLastPointer = null; });
+    this.input.on('pointerupoutside', () => { if (this.daycareRoomActive) { this.endPetting(); return; } if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.farmRoomActive || this.farmRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return; if (this.messageBoardUi || this.levelUpRewardState) return; this.endPetting(); this.bathPointerDown = false; this.bathLastPointer = null; });
   },
   initializePickerScrollingInput() {
     this.input.on('wheel', (pointer, gameObjects, deltaX, deltaY) => {
@@ -100,13 +95,13 @@ this.input.on('pointerdown', p => {
   // not infer order from sprite.depth here: Phaser may not have completed the
   // next render sort yet after a rapid sequence of pointer events.
   const hitDepthByItem = this.getFurnitureDepthMap();
-  const hitOrder = GAME_ATTRIBUTES.furn.map((item, index) => ({
+  const hitOrder = this.getActiveFurnitureLayout().map((item, index) => ({
     index,
     depth: hitDepthByItem.get(item) ?? (this.furnitureSprites[index] && this.furnitureSprites[index].active ? this.furnitureSprites[index].depth : -Infinity)
   })).sort((a, b) => b.depth - a.depth || b.index - a.index);
   for (const hitItem of hitOrder) {
     const i = hitItem.index;
-    const q = GAME_ATTRIBUTES.furn[i];
+    const q = this.getActiveFurnitureLayout()[i];
     const sprite = this.furnitureSprites[i];
     let hit = false;
     if (sprite && sprite.active && sprite.visible) {
@@ -139,12 +134,12 @@ this.input.on('pointerdown', p => {
 // A placed chalkboard opens its guestbook in normal room mode. It remains
 // draggable like other furniture only while the furniture editor is active.
 this.input.on('pointerdown', pointer => {
-      if (GAME_ATTRIBUTES.inDaycare === true) return;
-  if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing || this.editMode || this.isUnifiedMenuBlockingHomeInput() || this.visitingHouse || this.friendHouseTransition) return;
-  const boardIndex = (GAME_ATTRIBUTES.furn || []).findIndex(object => object && this.getFurnitureDefinitionForObject(object)?.boardFlag === true);
+      if (this.ryokanFurnitureSession || GAME_ATTRIBUTES.inDaycare === true || MeguRyokan.enrolled()) return;
+  if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.farmRoomActive || this.farmRoomClosing || this.daycareRoomActive || this.daycareRoomClosing || this.editMode || this.isUnifiedMenuBlockingHomeInput() || this.visitingHouse || this.friendHouseTransition) return;
+  const boardIndex = (this.getActiveFurnitureLayout() || []).findIndex(object => object && this.getFurnitureDefinitionForObject(object)?.boardFlag === true);
   if (boardIndex < 0) return;
   const sprite = this.furnitureSprites && this.furnitureSprites[boardIndex];
-  const boardObject = GAME_ATTRIBUTES.furn[boardIndex];
+  const boardObject = this.getActiveFurnitureLayout()[boardIndex];
   const boardDefinition = this.getFurnitureDefinitionForObject(boardObject);
   if (boardDefinition && boardDefinition.boardFlag && sprite && sprite.active && sprite.getBounds().contains(pointer.x, pointer.y)) {
     if (pointer.event && pointer.event.stopPropagation) pointer.event.stopPropagation();
@@ -152,8 +147,8 @@ this.input.on('pointerdown', pointer => {
   }
 });
 this.input.on('pointermove', p => {
-  if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return;
-  const q = this.drag && p.isDown && this.editMode ? GAME_ATTRIBUTES.furn[this.editIdx] : null;
+  if (this.gymActive || this.gymClosing || this.studyRoomActive || this.studyRoomClosing || this.farmRoomActive || this.farmRoomClosing || this.daycareRoomActive || this.daycareRoomClosing) return;
+  const q = this.drag && p.isDown && this.editMode ? this.getActiveFurnitureLayout()[this.editIdx] : null;
   if (q) {
     if (!this.drag.moved && Math.hypot(p.x - this.drag.startX, p.y - this.drag.startY) > 5) {
       this.drag.moved = true;

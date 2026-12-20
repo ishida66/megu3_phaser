@@ -1,8 +1,159 @@
+// Shared room furniture renderer. Main owns catalog and asset loading; the
+// target scene owns display objects. Contexts never share sprite arrays.
+const MeguFurnitureRenderer = {
+  createContext(layout) {
+    return {layout, furnitureSprites:[], furniturePositionLabels:[], furnitureAnimationFrameLabels:[], furnitureDepthOrder:[], furnitureDepthOrderInitialized:false};
+  },
+  destroy(context) {
+    if (!context) return;
+    for (const key of ['furnitureSprites','furniturePositionLabels','furnitureAnimationFrameLabels']) {
+      for (const object of context[key]) object?.destroy();
+      context[key].length=0;
+    }
+  },
+  render(owner, scene, context, minDepth=0.2, maxDepth=1.8) {
+    return this.renderWithOwner.call(owner, scene, context, minDepth, maxDepth);
+  },
+  renderWithOwner(scene, context, minDepth, maxDepth) {
+    const furnitureDepthByItem = MeguFurnitureRenderer.depthMap(context,minDepth,maxDepth);
+    while(context.furnitureSprites.length>context.layout.length) context.furnitureSprites.pop()?.destroy();
+    context.layout.forEach((q, i) => {
+      if (!q) return;
+      const isFoodProp = q && q.kind === 'food';
+      let item;
+      let textureKey;
+      let frameName;
+      let displayWidth;
+      let displayHeight;
+      let tintFoodFallback = false;
+      if (isFoodProp) {
+        textureKey = q.key || 'food-atlas-0';
+        frameName = q.frame;
+        const textureExists = this.textures.exists(textureKey) && frameName && this.textures.get(textureKey).has(frameName);
+        if (!textureExists) {
+          textureKey = '__DEFAULT';
+          frameName = undefined;
+          tintFoodFallback = true;
+        }
+        displayWidth = Math.max(12, Number(q.displayWidth) || 48);
+        displayHeight = Math.max(12, Number(q.displayHeight) || 48);
+        item = { width: displayWidth, height: displayHeight };
+      } else {
+        item = this.getFurnitureDefinitionForObject(q);
+        if (item) {
+          if (item.animation) {
+            this.queueFurnitureAnimation(item, true, scene.load);
+            const animationReady = this.textures.exists(item.animationAtlasKey) && this.anims.exists(item.animationKey);
+            // Always prepare the standalone PNG as a fallback while the
+            // animation atlas/sequence is unavailable, including atlas load
+            // failures (not only malformed frame metadata).
+            if (!animationReady && !this.textures.exists(item.assetKey)) {
+              this.queueFurnitureImage(item, true, scene.load);
+            }
+          } else {
+            this.queueFurnitureImage(item, true, scene.load);
+          }
+          const animatedReady = !!(item.animation && this.textures.exists(item.animationAtlasKey) && this.anims.exists(item.animationKey));
+          textureKey = animatedReady ? item.animationAtlasKey : (this.textures.exists(item.assetKey) ? item.assetKey : '__DEFAULT');
+          if (animatedReady) {
+            const animationTexture = this.textures.get(textureKey);
+            const animationFrames = animationTexture.getFrameNames(false);
+            const firstToken = String(item.animation.list[0] == null ? '' : item.animation.list[0]).trim();
+            frameName = animationTexture.has(firstToken)
+              ? firstToken
+              : (/^\d+$/.test(firstToken) && Number(firstToken) < animationFrames.length
+                ? animationFrames[Number(firstToken)]
+                : animationFrames[0]);
+            // Animated furniture dimensions come from its own atlas JSON frame
+            // metadata (sourceSize when trimmed), never the thumbnail atlas.
+            const animationFrame = animationTexture.get(frameName);
+            displayWidth = Math.max(1, Number(animationFrame && (animationFrame.realWidth || animationFrame.width)) || 64);
+            displayHeight = Math.max(1, Number(animationFrame && (animationFrame.realHeight || animationFrame.height)) || 64);
+          } else {
+            frameName = undefined;
+            // Static furniture dimensions come directly from the full-resolution
+            // furniture PNG, not from the thumbnail atlas metadata.
+            const furnitureTexture = this.textures.exists(item.assetKey) ? this.textures.get(item.assetKey) : null;
+            const sourceImage = furnitureTexture && furnitureTexture.getSourceImage ? furnitureTexture.getSourceImage() : null;
+            displayWidth = Math.max(1, Number(sourceImage && (sourceImage.naturalWidth || sourceImage.width)) || 64);
+            displayHeight = Math.max(1, Number(sourceImage && (sourceImage.naturalHeight || sourceImage.height)) || 64);
+          }
+        } else {
+          textureKey = '__DEFAULT';
+          frameName = undefined;
+          displayWidth = 48;
+          displayHeight = 48;
+          tintFoodFallback = true;
+        }
+      }
+      // Furniture dimensions are taken from their actual PNG or animation JSON.
+      // Food props retain their separately configured display dimensions.
+      let sprite = context.furnitureSprites[i];
+      if (!sprite || !sprite.active) {
+        sprite = scene.add.sprite(q.x, q.y - displayHeight / 2, textureKey, frameName);
+        context.furnitureSprites[i] = sprite;
+      }
+      const useAnimatedTexture = !isFoodProp && item && item.animation &&
+        this.textures.exists(item.animationAtlasKey) && this.anims.exists(item.animationKey);
+      // Do not call setTexture with a fixed frame on every render pass for an
+      // animated sprite; that would continually reset its current animation frame.
+      if (sprite.texture.key !== textureKey || (!useAnimatedTexture && sprite.frame.name !== frameName)) {
+        sprite.setTexture(textureKey, frameName);
+      }
+      sprite.setPosition(q.x, q.y - displayHeight / 2)
+        .setDisplaySize(displayWidth, displayHeight)
+        .setFlipX(!!q.flipX)
+        .setAlpha(1)
+        .setTint(tintFoodFallback ? 0xffd34f : 0xffffff)
+        // All furniture rendering follows the explicit bottom-to-top array.
+        // Depth does not jump when an object moves across Y or when another is clicked.
+        .setDepth(furnitureDepthByItem.get(q) ?? minDepth)
+        .setVisible(!context.hidden);
+      if (useAnimatedTexture) {
+        this.createFurnitureAnimation(item);
+        if (sprite.anims && (!sprite.anims.currentAnim || sprite.anims.currentAnim.key !== item.animationKey)) sprite.play(item.animationKey);
+      }
+
+      // Animated furniture frame debug labels are intentionally disabled.
+
+      // Item-name / coordinate debug labels are intentionally omitted in furniture edit mode.
+      const debugLabel = context.furniturePositionLabels?.[i];
+      if (debugLabel && debugLabel.active) debugLabel.setVisible(false);
+    });
+  },
+  depthMap(context,minDepth=0.2,maxDepth=1.8) {
+    const order = MeguFurnitureRenderer.ensureOrder(context);
+    return new Map(order.map((item,index)=>[item,minDepth+(index+1)/(order.length+1)*(maxDepth-minDepth)]));
+  },
+  ensureOrder(context) {
+    const items=(context.layout || []).filter(Boolean);
+    const valid=new Set(items), seen=new Set();
+    const sorted=items.map((item,index)=>({item,index,rank:item.depthOrder!=null && item.depthOrder!=='' && Number.isFinite(Number(item.depthOrder))?Number(item.depthOrder):Infinity})).sort((a,b)=>a.rank===b.rank?a.index-b.index:a.rank-b.rank).map(e=>e.item);
+    const order=[];
+    for(const item of [...(context.furnitureDepthOrderInitialized?context.furnitureDepthOrder:[]),...sorted]) if(valid.has(item)&&!seen.has(item)){seen.add(item);order.push(item);}
+    context.furnitureDepthOrder=order;context.furnitureDepthOrderInitialized=true;
+    order.forEach((item,index)=>item.depthOrder=index);
+    return order;
+  }
+};
+// Existing editor APIs resolve runtime state through the active room context.
+for (const key of ['furnitureSprites','furniturePositionLabels','furnitureAnimationFrameLabels','furnitureDepthOrder','furnitureDepthOrderInitialized']) {
+  Object.defineProperty(Main.prototype,key,{configurable:true,get(){return this.getFurnitureRoomContext()[key];},set(value){this.getFurnitureRoomContext()[key]=value;}});
+}
 /* MeguFurnitureEditing: Main-scene methods extracted from game.js. */
 Object.assign(Main.prototype, {
-    startEdit(item, consumeInventory = true) {
+getFurnitureRoomContext() {
+      return this.ryokanFurnitureSession?.context || (this.homeFurnitureContext ||= MeguFurnitureRenderer.createContext(GAME_ATTRIBUTES.furn));
+    },
+getActiveFurnitureLayout() {
+      return this.ryokanFurnitureSession?.layout || GAME_ATTRIBUTES.furn;
+    },
+startEdit(item, consumeInventory = true) {
       if (!item || item.id == null) return;
-      if (consumeInventory && !this.furnitureStoreMode && this.getFurnitureInventoryCount(item.id) > 0) this.removeFurnitureFromInventory(item.id, 1);
+      if (consumeInventory && !this.furnitureStoreMode) {
+        if (this.ryokanFurnitureSession && this.getFurnitureInventoryCount(item.id) <= 0) return;
+        if (this.getFurnitureInventoryCount(item.id) > 0) this.removeFurnitureFromInventory(item.id, 1);
+      }
       this.toggleFurn(false);
       if (item.animation) this.queueFurnitureAnimation(item, true);
       else this.queueFurnitureImage(item, true);
@@ -13,21 +164,21 @@ Object.assign(Main.prototype, {
         jukeboxFlag: !!item.jukeboxFlag,
         x: W / 2, y: 430, flipX: false
       };
-      GAME_ATTRIBUTES.furn.push(placedFurniture);
+      this.getActiveFurnitureLayout().push(placedFurniture);
       // A newly placed item is the newest selection; the prior selection becomes
       // the second-highest layer while all other saved furniture ordering stays intact.
       this.prioritizeFurnitureSelection(placedFurniture);
-      this.editIdx = GAME_ATTRIBUTES.furn.length - 1;
+      this.editIdx = this.getActiveFurnitureLayout().length - 1;
       this.lastFurnitureClick = null;
       this.setEdit(true);
       save();
       this.updateGameAttributeDisplay();
     },
-    isOverFurnitureDeleteZone(x, y) {
+isOverFurnitureDeleteZone(x, y) {
       const z = this.deleteDropZoneBounds;
       return !!z && x >= z.x && x <= z.x + z.width && y >= z.y && y <= z.y + z.height;
     },
-    syncFurnitureDeleteZone(pointerX = -9999, pointerY = -9999) {
+syncFurnitureDeleteZone(pointerX = -9999, pointerY = -9999) {
       if (!this.deleteDropZoneBg || !this.deleteDropZoneText) return;
       const visible = !!this.editMode;
       const draggingOver = visible && !!(this.drag && this.drag.moved) && this.isOverFurnitureDeleteZone(pointerX, pointerY);
@@ -36,67 +187,29 @@ Object.assign(Main.prototype, {
         .setText(draggingOver ? 'Release to delete' : 'Remove furniture')
         .setStyle({ fontSize: '11px', wordWrap: { width: 85 } });
     },
-    ensureFurnitureDepthOrder() {
-      const items = Array.isArray(GAME_ATTRIBUTES.furn) ? GAME_ATTRIBUTES.furn : [];
-      const validItems = new Set(items);
-      const uniqueValidOrder = source => {
-        const seen = new Set();
-        const result = [];
-        for (const item of source || []) {
-          if (validItems.has(item) && !seen.has(item)) {
-            seen.add(item);
-            result.push(item);
-          }
-        }
-        return result;
-      };
-  
-      let order = uniqueValidOrder(this.furnitureDepthOrder);
-      if (!this.furnitureDepthOrderInitialized) {
-        // Start new depth ordering from the current saved furniture array order.
-        // Legacy saved-rank and Y-position migration is intentionally retired.
-        order = items.slice();
-        this.furnitureDepthOrderInitialized = true;
-      }
-  
-      // Remove stale/duplicate references and append new furniture without reordering existing items.
-      order = uniqueValidOrder(order);
-      const inOrder = new Set(order);
-      for (const item of items) {
-        if (!inOrder.has(item)) {
-          inOrder.add(item);
-          order.push(item);
-        }
-      }
-      this.furnitureDepthOrder = order;
-      this.syncFurnitureDepthOrderRanks();
-      return order;
+ensureFurnitureDepthOrder() {
+      const context=this.getFurnitureRoomContext();
+      context.layout=this.getActiveFurnitureLayout();
+      return MeguFurnitureRenderer.ensureOrder(context);
     },
-    syncFurnitureDepthOrderRanks() {
+syncFurnitureDepthOrderRanks() {
       const order = Array.isArray(this.furnitureDepthOrder) ? this.furnitureDepthOrder : [];
       order.forEach((item, index) => {
         if (item && typeof item === 'object') item.depthOrder = index; // bottom = 0, frontmost = length - 1
       });
     },
-    captureFurnitureEditBaseOrder() {
+captureFurnitureEditBaseOrder() {
       // Kept as the edit-mode entry hook, but no longer snapshots/recalculates
       // depths: the explicit array persists across selection, dragging, and exit.
       this.ensureFurnitureDepthOrder();
     },
-    getFurnitureDepthMap() {
-      const order = this.ensureFurnitureDepthOrder();
-      const depths = new Map();
-      // Fit all furniture between the room plane and the main UI regardless of
-      // how many items exist. The order array decides all overlaps; Y never does.
-      const minDepth = 0.2, maxDepth = 1.8, count = order.length;
-      order.forEach((item, index) => {
-        const depth = minDepth + ((index + 1) / (count + 1)) * (maxDepth - minDepth);
-        depths.set(item, depth);
-      });
-      return depths;
+getFurnitureDepthMap() {
+      const context=this.getFurnitureRoomContext();
+      context.layout=this.getActiveFurnitureLayout();
+      return MeguFurnitureRenderer.depthMap(context);
     },
-    prioritizeFurnitureSelection(item) {
-      if (!item || !Array.isArray(GAME_ATTRIBUTES.furn) || !GAME_ATTRIBUTES.furn.includes(item)) return;
+prioritizeFurnitureSelection(item) {
+      if (!item || !Array.isArray(this.getActiveFurnitureLayout()) || !this.getActiveFurnitureLayout().includes(item)) return;
       const order = this.ensureFurnitureDepthOrder();
       const currentIndex = order.indexOf(item);
       if (currentIndex !== -1) order.splice(currentIndex, 1);
@@ -105,278 +218,10 @@ Object.assign(Main.prototype, {
       this.syncFurnitureDepthOrderRanks();
       save();
     },
-    openMessageBoardUi(visitorMode = false) {
-      if (this.isUnifiedMenuBlockingHomeInput()) return;
-      if (this.messageBoardUi) return;
-      const visit = visitorMode && this.visitingHouse;
-      const house = visit ? this.visitingHouse.house : null;
-      const messages = visit
-        ? (Array.isArray(house.messageBoardMessages) ? house.messageBoardMessages : [])
-        : (Array.isArray(GAME_ATTRIBUTES.messageBoardMessages) ? GAME_ATTRIBUTES.messageBoardMessages : []);
-
-      const disabledInputs = [];
-      this.children.list.forEach(object => {
-        if (object && object.active && object.input && object.input.enabled) {
-          disabledInputs.push(object);
-          object.input.enabled = false;
-        }
-      });
-      this.endPetting();
-      this.pettingActive = false;
-      this.bathPointerDown = false;
-      this.baseStatsSwipeStart = null;
-      if (this.meguMessageDeferredTimer) { this.meguMessageDeferredTimer.remove(false); this.meguMessageDeferredTimer = null; }
-      if (this.meguMessageTimer) { this.meguMessageTimer.remove(false); this.meguMessageTimer = null; }
-      if (this.meguMessageContainer && this.meguMessageContainer.active) this.meguMessageContainer.destroy(true);
-      this.meguMessageContainer = null;
-      this.pendingMeguMessage = null;
-
-      const boardLayout = (id, x, y, width, height) =>
-        MeguMenuLayouts.button(this, 'message_board', id, { x, y, width, height });
-      const objects = [];
-      const add = object => { objects.push(object); return object; };
-      const makeText = (x, y, text, style = {}) =>
-        add(this.add.text(x, y, text, { fontFamily: 'Arial, sans-serif', fontSize: '16px', color: '#f4edb4', ...style })
-          .setDepth(120).setScrollFactor(0));
-      const panel = boardLayout('panel', 16, 95, 608, 462);
-      add(this.add.image(panel.x + panel.width / 2, panel.y + panel.height / 2, 'message-board-ui-background').setDisplaySize(panel.width, panel.height).setDepth(118).setScrollFactor(0));
-
-      const pet = visit ? String(house.petName || 'MEGU') : String(GAME_ATTRIBUTES.petName || 'MEGU');
-      const titleLayout = boardLayout('title', 160, 107, 320, 20);
-      makeText(titleLayout.x + titleLayout.width / 2, titleLayout.y + titleLayout.height / 2, `${pet}'s Message Board`, {
-        fontSize: '20px', fontStyle: 'bold', color: '#fff2a5'
-      }).setOrigin(0.5);
-
-      // The close button is inset 10px from the top and 16px from the right edge.
-      const closeKey = 'message-board-close';
-      const okKey = 'message-board-ok';
-      const closeTexture = this.textures.get(closeKey).getSourceImage();
-      const closeWidth = closeTexture.width, closeHeight = closeTexture.height;
-      const closeLayout = boardLayout('close', 624 - 16 - closeWidth, 105, closeWidth, closeHeight);
-      const closeButton = add(this.add.image(closeLayout.x + closeLayout.width / 2, closeLayout.y + closeLayout.height / 2, closeKey)
-        .setDisplaySize(closeLayout.width, closeLayout.height)
-        .setDepth(125).setScrollFactor(0).setInteractive({ useHandCursor: true }));
-      const closeHit = boardLayout('close', closeLayout.x, closeLayout.y, closeLayout.width, closeLayout.height);
-      if (closeHit.hitboxWidth != null || closeHit.hitboxHeight != null || closeHit.hitboxX != null || closeHit.hitboxY != null) {
-        const hitX = closeHit.hitboxX ?? closeHit.x, hitY = closeHit.hitboxY ?? closeHit.y;
-        const hitW = closeHit.hitboxWidth ?? closeHit.width, hitH = closeHit.hitboxHeight ?? closeHit.height;
-        closeButton.input.hitArea.setTo((hitX - closeLayout.x) * closeWidth / closeLayout.width,
-          (hitY - closeLayout.y) * closeHeight / closeLayout.height,
-          hitW * closeWidth / closeLayout.width, hitH * closeHeight / closeLayout.height);
-      }
-
-      const listLayout = boardLayout('message_list', 32, 151, 562, 348);
-      const listTop = listLayout.y, listBottom = listLayout.y + listLayout.height;
-      const lineHeight = boardLayout('message_row', 32, 151, 562, 74).height;
-      const rows = [];
-      let scroll = 0, closed = false, posting = false;
-      const maxScroll = () => Math.max(0, messages.length * lineHeight - (listBottom - listTop));
-      const maskShape = this.make.graphics({ x: 0, y: 0, add: false });
-      maskShape.fillStyle(0xffffff).fillRect(listLayout.x, listTop, listLayout.width, listBottom - listTop);
-      const rowMask = maskShape.createGeometryMask();
-
-      const trackLayout = boardLayout('scrollbar', 600.5, 151, 9, 348);
-      const trackX = trackLayout.x + trackLayout.width / 2, trackTop = trackLayout.y, trackHeight = trackLayout.height;
-      add(this.add.rectangle(trackX, trackTop + trackHeight / 2, trackLayout.width, trackHeight, 0x24351d, 0.85)
-        .setStrokeStyle(1, 0xb5b58b).setDepth(123).setScrollFactor(0));
-      const thumb = add(this.add.rectangle(trackX, trackTop + 20, 7, 40, 0xe8dca1)
-        .setDepth(124).setScrollFactor(0).setInteractive({ useHandCursor: true }));
-      const scrollbarHit = add(this.add.zone(trackX, trackTop + trackHeight / 2, 22, trackHeight)
-        .setDepth(123).setScrollFactor(0).setInteractive({ useHandCursor: true }));
-
-      const redraw = () => {
-        rows.forEach(o => { if (o && o.active) o.destroy(); });
-        rows.length = 0;
-        const ordered = messages.slice().sort((a, b) =>
-          String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-        scroll = Phaser.Math.Clamp(scroll, 0, maxScroll());
-        ordered.forEach((message, index) => {
-          const y = listTop + index * lineHeight - scroll;
-          if (y < listTop - lineHeight || y > listBottom) return;
-          const own = !!message.isOwner;
-          const iconKey = own ? 'message-board-owner-icon' : 'message-board-visitor-icon';
-          const push = object => { object.setMask(rowMask); rows.push(object); return object; };
-          if (this.textures.exists(iconKey)) {
-            push(this.add.image(47, y + 12, iconKey).setDisplaySize(22, 22).setDepth(121).setScrollFactor(0));
-          }
-          const name = String(message.ownerName || message.username || 'Visitor');
-          const petName = String(message.petName || 'MEGU');
-          const date = new Date(message.createdAt || Date.now());
-          const stamp = Number.isNaN(date.getTime()) ? '' :
-            `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-          push(this.add.text(64, y, `${name}'s ${petName}   ${stamp}`, {
-            fontFamily: 'Arial, sans-serif', fontSize: '14px', fontStyle: 'bold', color: '#f2df73'
-          }).setDepth(121).setScrollFactor(0));
-          push(this.add.text(38, y + 24, String(message.text || ''), {
-            fontFamily: 'Arial, sans-serif', fontSize: '17px', color: '#ffffff',
-            wordWrap: { width: 540 }, maxLines: 2
-          }).setDepth(121).setScrollFactor(0));
-          const line = this.add.graphics().lineStyle(1, 0xd8d49a, 0.85)
-            .lineBetween(36, y + 65, 590, y + 65).setDepth(121).setScrollFactor(0);
-          push(line);
-        });
-        const totalHeight = Math.max(trackHeight, messages.length * lineHeight);
-        const thumbHeight = Math.max(28, trackHeight * trackHeight / totalHeight);
-        thumb.setSize(7, thumbHeight).setDisplaySize(7, thumbHeight);
-        thumb.y = trackTop + thumbHeight / 2 +
-          (maxScroll() ? scroll / maxScroll() * (trackHeight - thumbHeight) : 0);
-      };
-
-      const wheel = (pointer, dx, dy) => {
-        if (!this.messageBoardUi) return;
-        scroll = Phaser.Math.Clamp(scroll + dy * 0.7, 0, maxScroll());
-        redraw();
-      };
-      this.input.on('wheel', wheel);
-      const scrollToPointer = pointer => {
-        const fraction = Phaser.Math.Clamp((pointer.y - trackTop) / trackHeight, 0, 1);
-        scroll = fraction * maxScroll();
-        redraw();
-      };
-      scrollbarHit.on('pointerdown', scrollToPointer);
-      thumb.on('pointerdown', scrollToPointer);
-      this.input.setDraggable(thumb);
-      thumb.on('drag', pointer => scrollToPointer(pointer));
-
-      // Native editable field over the Phaser canvas, positioned in canvas pixels.
-      // The green composer spans 608px; text remains confined to the left of OK.
-      const composerLayout = boardLayout('input_background', 16, 564, 608, 48);
-      const textLayout = boardLayout('text_input', 16, 564, 548, 48);
-      const okLayout = boardLayout('ok', 568, 566, 48, 44);
-      const canvas = this.game.canvas;
-      const inputBackground = document.createElement('div');
-      Object.assign(inputBackground.style, {
-        position: 'fixed', zIndex: '9999', boxSizing: 'border-box',
-        background: 'rgb(51, 77, 0)', border: '4px solid rgb(234, 155, 71)', borderRadius: '4px',
-        pointerEvents: 'none'
-      });
-      document.body.appendChild(inputBackground);
-      const input = document.createElement('textarea');
-      input.maxLength = 180;
-      input.rows = 1;
-      input.placeholder = 'Write a message...';
-      input.setAttribute('aria-label', 'Message board text');
-      Object.assign(input.style, {
-        position: 'fixed', zIndex: '10000', boxSizing: 'border-box',
-        resize: 'none', overflowY: 'auto', padding: '12px 10px 4px',
-        background: 'transparent', border: 'none', borderRadius: '0',
-        color: '#ffffff', fontFamily: 'Arial, sans-serif', fontSize: '17px',
-        lineHeight: '22px', outline: 'none', margin: '0'
-      });
-      document.body.appendChild(input);
-      // DOM control must sit above the DOM textarea; Phaser canvas depth cannot do that.
-      const okButton = document.createElement('img');
-      okButton.src = 'assets/menus/buttons/btn_ok@2x.png';
-      okButton.alt = 'Post message';
-      okButton.setAttribute('role', 'button');
-      okButton.tabIndex = 0;
-      Object.assign(okButton.style, { position: 'fixed', zIndex: '10001',
-        cursor: 'pointer', objectFit: 'contain', margin: '0' });
-      document.body.appendChild(okButton);
-      const updateInputPosition = () => {
-        if (closed || !canvas.isConnected) return;
-        const rect = canvas.getBoundingClientRect();
-        const sx = rect.width / this.scale.width, sy = rect.height / this.scale.height;
-        inputBackground.style.left = `${rect.left + composerLayout.x * sx}px`;
-        inputBackground.style.top = `${rect.top + composerLayout.y * sy}px`;
-        inputBackground.style.width = `${composerLayout.width * sx}px`;
-        inputBackground.style.height = `${composerLayout.height * sy}px`;
-        input.style.left = `${rect.left + textLayout.x * sx}px`;
-        input.style.top = `${rect.top + textLayout.y * sy}px`;
-        input.style.width = `${textLayout.width * sx}px`;
-        input.style.height = `${textLayout.height * sy}px`;
-        input.style.fontSize = `${17 * sy}px`;
-        input.style.padding = `${Math.max(2, 12 * sy)}px ${Math.max(2, 10 * sx)}px ${Math.max(0, 4 * sy)}px`;
-        // 44px high, vertically centered within the 48px input field.
-        okButton.style.left = `${rect.left + okLayout.x * sx}px`;
-        okButton.style.top = `${rect.top + okLayout.y * sy}px`;
-        okButton.style.width = `${okLayout.width * sx}px`;
-        okButton.style.height = `${okLayout.height * sy}px`;
-      };
-      updateInputPosition();
-      window.addEventListener('resize', updateInputPosition);
-      window.addEventListener('scroll', updateInputPosition, true);
-      const reposition = this.time.addEvent({
-        delay: 200, loop: true, callback: updateInputPosition
-      });
-
-
-      const close = () => {
-        if (closed) return;
-        closed = true;
-        this.input.off('wheel', wheel);
-        if (reposition) reposition.remove(false);
-        window.removeEventListener('resize', updateInputPosition);
-        window.removeEventListener('scroll', updateInputPosition, true);
-        input.remove();
-        inputBackground.remove();
-        okButton.remove();
-        maskShape.destroy();
-        rowMask.destroy();
-        this.destroyUiObjects([...objects.splice(0), ...rows.splice(0)]);
-        disabledInputs.forEach(o => { if (o && o.active && o.input) o.input.enabled = true; });
-        this.messageBoardUi = null;
-      };
-      const writeMessage = async () => {
-        if (closed || posting) return;
-        const value = input.value.trim().slice(0, 180);
-        if (!value) return;
-        posting = true;
-        okButton.style.pointerEvents = 'none';
-        const authorName = visit ? String(GAME_ATTRIBUTES.userName || 'Visitor') :
-          String(GAME_ATTRIBUTES.userName || 'MEGU');
-        const authorPet = visit ? String(GAME_ATTRIBUTES.petName || 'MEGU') : pet;
-        const entry = {
-          ownerName: authorName, petName: authorPet, text: value,
-          createdAt: new Date().toISOString(), isOwner: !visit, username: authorName
-        };
-        try {
-          if (visit) {
-            if (!meguSupabase || !meguAuthUser) throw new Error('Log in to post a visitor message.');
-            const { error } = await meguSupabase.rpc('post_megu_board_message', {
-              target_user_id: house.userId, message_text: value,
-              visitor_name: String(GAME_ATTRIBUTES.userName || 'Visitor'),
-              visitor_pet_name: String(GAME_ATTRIBUTES.petName || 'MEGU')
-            });
-            if (error) throw error;
-            messages.unshift({ ...entry, isOwner: false });
-            house.messageBoardMessages = messages;
-          } else {
-            messages.unshift(entry);
-            GAME_ATTRIBUTES.messageBoardMessages = messages.slice(0, 200);
-            save();
-          }
-          if (!closed) { input.value = ''; scroll = 0; redraw(); }
-        } catch (error) {
-          if (!closed) this.showMeguMessage(error.message || 'Could not post message.', false, 0, true);
-        } finally {
-          posting = false;
-          if (!closed) okButton.style.pointerEvents = 'auto';
-        }
-      };
-      input.addEventListener('keydown', event => {
-        event.stopPropagation();
-        if (event.key === 'Enter' && !event.shiftKey) {
-          event.preventDefault();
-          writeMessage();
-        }
-      });
-      input.addEventListener('keyup', event => event.stopPropagation());
-      closeButton.on('pointerdown', (pointer, x, y, event) => {
-        if (event && event.stopPropagation) event.stopPropagation();
-        close();
-      });
-      okButton.addEventListener('click', event => { event.stopPropagation(); writeMessage(); });
-      okButton.addEventListener('keydown', event => {
-        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); writeMessage(); }
-      });
-      this.messageBoardUi = { close, objects, rows, redraw, disabledInputs, writeMessage };
-      redraw();
-    },
-    deleteEditedFurniture() {
+deleteEditedFurniture() {
       const idx = this.editIdx;
-      if (idx < 0 || idx >= GAME_ATTRIBUTES.furn.length) return;
-      const deletedItem = GAME_ATTRIBUTES.furn[idx];
+      if (idx < 0 || idx >= this.getActiveFurnitureLayout().length) return;
+      const deletedItem = this.getActiveFurnitureLayout()[idx];
       const sprite = this.furnitureSprites[idx];
       if (sprite && sprite.active) sprite.destroy();
       this.furnitureSprites.splice(idx, 1);
@@ -386,7 +231,8 @@ Object.assign(Main.prototype, {
       const animationFrameLabel = this.furnitureAnimationFrameLabels && this.furnitureAnimationFrameLabels[idx];
       if (animationFrameLabel && animationFrameLabel.active) animationFrameLabel.destroy();
       if (this.furnitureAnimationFrameLabels) this.furnitureAnimationFrameLabels.splice(idx, 1);
-      GAME_ATTRIBUTES.furn.splice(idx, 1);
+      this.getActiveFurnitureLayout().splice(idx, 1);
+      if (this.ryokanFurnitureSession && deletedItem?.furnitureId != null && String(deletedItem.furnitureId)!=='99998') this.addFurnitureToInventory(deletedItem.furnitureId, 1, deletedItem.source || 'game');
       this.furnitureDepthOrder = (this.furnitureDepthOrder || []).filter(item => item !== deletedItem);
       this.furnitureDepthOrderInitialized = true;
       this.syncFurnitureDepthOrderRanks();
@@ -400,7 +246,7 @@ Object.assign(Main.prototype, {
       this.updateGameAttributeDisplay();
       this.syncFurnitureDeleteZone();
     },
-    setEdit(on) {
+setEdit(on) {
       on = !!on;
       if (on === this.editMode) {
         this.mainUI.forEach(o => o.setVisible(!on));
@@ -471,8 +317,8 @@ Object.assign(Main.prototype, {
       if (this.editExitButton) this.editExitButton.setVisible(on);
       if (this.editExitLabel) this.editExitLabel.setVisible(on);
       this.syncFurnitureDeleteZone();
-      if (on && this.editIdx >= 0 && GAME_ATTRIBUTES.furn[this.editIdx]) {
-        this.prioritizeFurnitureSelection(GAME_ATTRIBUTES.furn[this.editIdx]);
+      if (on && this.editIdx >= 0 && this.getActiveFurnitureLayout()[this.editIdx]) {
+        this.prioritizeFurnitureSelection(this.getActiveFurnitureLayout()[this.editIdx]);
       }
       if (!on) {
         this.editIdx = -1;
@@ -482,20 +328,5 @@ Object.assign(Main.prototype, {
         // remains stable after leaving edit mode and after a reload.
         save();
       }
-    },
-    playMenuSound(sound, volume) {
-      if (!sound) return;
-      if (sound.isPlaying) sound.stop();
-      sound.setVolume(Phaser.Math.Clamp(Number(volume) || 0, 0, 1));
-      sound.play();
-    },
-    resumeBgmAfterCharacterMenu() {
-      const shouldResume = !!this.characterMenuBgmShouldResume;
-      this.characterMenuBgmShouldResume = false;
-      if (shouldResume && this.bgmSound) {
-        this.bgmSound.setVolume(this.musicVolume);
-        if (!this.bgmSound.isPlaying) this.bgmSound.play();
-      }
-      if (this.audioUnlocked) this.nextMeguVoiceAt = this.time.now + Phaser.Math.Between(5000, 10000);
     }
 });

@@ -1,5 +1,9 @@
 /* MeguUiLifecycle: Main-scene methods extracted from game.js. */
 Object.assign(Main.prototype, {
+    getSharedBottomHudObjects() {
+      return [this.baseStats, ...(this.baseStatsTextObjects || []),
+        ...(this.baseStatsPageDots || []), this.bottomBar].filter(Boolean);
+    },
     isUnifiedMenuBlockingHomeInput() {
       // A modal's own hit areas remain interactive; only Home/room actions
       // must be blocked. Do not rely on event.stopPropagation alone: Phaser's
@@ -17,7 +21,7 @@ Object.assign(Main.prototype, {
       // only hide the home renderer during the fade transition itself. The host
       // has a separate renderer owned by the visitor-room lifecycle.
       const homeVisible = !this.friendHouseTransition &&
-        (GAME_ATTRIBUTES.inDaycare !== true || this.daycareRoomReady);
+        (GAME_ATTRIBUTES.inDaycare !== true || this.daycareRoomReady) && !MeguRyokan.enrolled();
       const layerVisible = homeVisible && !this.editMode &&
         !this.accessoryPickerOpen && !this.accessoryEditorOpen;
       renderer.setVisible(layerVisible);

@@ -1,4 +1,115 @@
 /* MeguFood: Main-scene methods extracted from game.js. */
+// Data-driven food effects. Apply only once when MEGU reaches and eats the food.
+// Activity credits are saved separately from the ordinary daily allowances.
+const MeguFoodEffects = (() => {
+  const activityLimits = Object.freeze({ gym: 5, 'dai-yokozuna challenge': 1, 'jockey champion challenge': 1 });
+  const gymStats = ['power', 'agility', 'technique', 'endurance'];
+  const attributes = { health: 'health', satiety: 'satiety', cleaning: 'clean', weight: 'weight' };
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const number = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
+  const integer = (value, fallback = 0) => Math.trunc(number(value, fallback));
+  const round = value => Math.sign(value) * Math.round(Math.abs(value));
+  const delta = (effect, max) => effect.unit === 'percentage_max' ? effect.amount / 100 * max : effect.amount;
+  function credits(stat, save = GAME_ATTRIBUTES) {
+    if (!Object.prototype.hasOwnProperty.call(activityLimits, stat)) return 0;
+    const value = save.foodEffectCharges?.[stat];
+    return Number.isSafeInteger(value) && value > 0 ? value : 0;
+  }
+  function setCredits(stat, count, save) {
+    if (!save.foodEffectCharges || typeof save.foodEffectCharges !== 'object' || Array.isArray(save.foodEffectCharges)) save.foodEffectCharges = {};
+    save.foodEffectCharges[stat] = clamp(count, 0, Number.MAX_SAFE_INTEGER);
+  }
+  function consumeCredit(stat, save = GAME_ATTRIBUTES) {
+    const count = credits(stat, save);
+    if (!count) return false;
+    setCredits(stat, count - 1, save);
+    return true;
+  }
+  function applyOne(effect, scene, save = GAME_ATTRIBUTES, now = Date.now()) {
+    if (!effect || typeof effect !== 'object' || !Number.isSafeInteger(effect.amount)
+        || !['flat', 'percentage_max'].includes(effect.unit)) return false;
+    const stat = String(effect.stat ?? '').trim().toLowerCase();
+    const type = effect.type;
+    if (type === 'modify_attribute' && Object.prototype.hasOwnProperty.call(attributes, stat)) {
+      const key = attributes[stat];
+      const max = stat === 'cleaning' ? 100 : number(save['max_' + key]);
+      const min = stat === 'weight' ? Math.max(0, number(save.min_weight)) : 0;
+      if (max <= 0 || max < min) return false;
+      const before = number(save[key], min);
+      const change = delta(effect, max);
+      if (!change) return false;
+      // Weight is measured in kg and already supports fractional values.
+      const next = clamp(stat === 'weight' ? before + change : round(before + change), min, max);
+      save[key] = next;
+      return next !== before;
+    }
+    if (type === 'add_gym_stat' && gymStats.includes(stat)) {
+      const id = String((scene?.characterDefs || [])[getCharacterIndex(scene?.characterDefs || [])]?.id || save.petId || 'ID1');
+      const shiny = save.shiny === true;
+      const record = getSumoCharacterStatRecord(id, shiny);
+      const cap = getCharacterStatCap(stat, id, shiny);
+      const before = record.stats[stat];
+      const next = clamp(before + round(delta(effect, cap)), 5, cap);
+      if (next === before) return false;
+      record.stats[stat] = next;
+      record.training[stat] = Math.max(0, integer(record.training[stat]) + next - before);
+      return true;
+    }
+    if (type === 'cure_disease' && !stat && effect.amount > 0) {
+      // Empty disease target means all diseases (no disease-specific targeting yet).
+      if (typeof MeguDiseases === 'undefined' || !MeguDiseases.enabled()) return false;
+      const list = MeguDiseases.active(save).slice();
+      const count = effect.unit === 'flat' ? list.length : clamp(Math.ceil(list.length * effect.amount / 100), 0, list.length);
+      let changed = false;
+      for (const disease of list.slice(0, count)) changed = MeguDiseases.cure(save, disease.id) || changed;
+      return changed;
+    }
+    if (type === 'prevent_disease' && !stat && effect.amount > 0) {
+      if (typeof MeguDiseases === 'undefined' || !MeguDiseases.enabled()) return false;
+      // Flat = hours; percentage_max = percentage of a 24-hour protection period.
+      const duration = Math.min(24, delta(effect, 24)) * 3600000;
+      const before = Math.max(now, number(save.foodDiseaseProtectionUntil));
+      const next = Math.min(now + 24 * 3600000, before + duration);
+      if (next <= before) return false;
+      save.foodDiseaseProtectionUntil = Math.round(next);
+      return true;
+    }
+    if (type === 'reset_cooldown' && stat === 'walk' && effect.amount > 0) {
+      const before = number(save.walkCooldownUntil);
+      if (before <= now) return false;
+      const next = effect.unit === 'flat' ? 0 : Math.max(0, before - 8 * 3600000 * effect.amount / 100);
+      save.walkCooldownUntil = next <= now ? 0 : Math.round(next);
+      return save.walkCooldownUntil !== before;
+    }
+    if (type === 'add_charge' && effect.amount > 0) {
+      if (stat === 'charge') {
+        // Use the existing non-evolving medicine charge pathway.
+        const count = round(delta(effect, 3));
+        return count > 0 && !!scene?.addMedicineCharge?.(count);
+      }
+      if (Object.prototype.hasOwnProperty.call(activityLimits, stat)) {
+        const count = round(delta(effect, activityLimits[stat]));
+        if (count <= 0) return false;
+        const before = credits(stat, save);
+        setCredits(stat, before + count, save);
+        return credits(stat, save) > before;
+      }
+    }
+    return false;
+  }
+  function apply(effects, scene) {
+    if (effects == null) return;
+    for (const effect of Array.isArray(effects) ? effects : [effects]) {
+      try {
+        applyOne(effect, scene);
+      } catch (error) {
+        console.warn('[MEGU] Food effect could not be applied:', effect, error);
+      }
+    }
+  }
+  return Object.freeze({ apply, applyOne, credits, consumeCredit });
+})();
+
 Object.assign(Main.prototype, {
     getFoodInventoryCount(foodId) {
       return this.getStackedInventoryCount('food_store', foodId);
@@ -201,7 +312,9 @@ Object.assign(Main.prototype, {
           .setInteractive({ useHandCursor: true }), 22);
         const nm = add(this.add.text(descBox.x, descBox.y, '', textStyle(24, '#3d3024'))
           .setOrigin(0, 0).setWordWrapWidth(descBox.w).setDepth(24), 24);
-        const detail = add(this.add.text(descBox.x, descBox.y + 32, '', textStyle(16, '#55504a'))
+        const detail = add(this.add.text(descBox.x, descBox.y + 24, '', textStyle(14, '#55504a'))
+          .setOrigin(0, 0).setWordWrapWidth(descBox.w).setDepth(24), 24);
+        const classification = add(this.add.text(descBox.x, descBox.y + 60, '', textStyle(12, '#55504a'))
           .setOrigin(0, 0).setWordWrapWidth(descBox.w).setDepth(24), 24);
         const price = add(this.add.text(descBox.x + 22, descBox.y + 76, '', textStyle(18, '#ff7900'))
           .setOrigin(0, 0).setDepth(24), 24);
@@ -211,7 +324,7 @@ Object.assign(Main.prototype, {
           .setOrigin(0, 0).setDepth(24), 24);
         const goldMark = add(this.add.image(descBox.x + 9, descBox.y + 86, 'gold-icon')
           .setDisplaySize(18, 18).setOrigin(0.5).setDepth(24), 24);
-        const row = { card, rc, nm, detail, price, hold, stats, goldMark, preview: null, top, cy, renderedIndex: -1, thumbBox, descBox };
+        const row = { card, rc, nm, detail, classification, price, hold, stats, goldMark, preview: null, top, cy, renderedIndex: -1, thumbBox, descBox };
         MeguScrollableMenu.bindRow(this, this.foodScrollScope, rc, {
           getIndex: () => this.foodScroll + i,
           getCount: () => (this.foodMenuDefs || []).length,
@@ -297,6 +410,9 @@ Object.assign(Main.prototype, {
         row.rc.setVisible(!!item);
         row.nm.setVisible(!!item);
         row.detail.setVisible(!!item && !!item.detail);
+        const classification = item ? String(item.classification || '').trim() : '';
+        row.classification.setVisible(!!classification);
+        row.stats.setVisible(!!item);
         row.price.setVisible(!!item && this.foodStoreMode); row.hold.setVisible(!!item); row.goldMark.setVisible(!!item && this.foodStoreMode);
         if (!item) {
           if (row.preview) row.preview.setVisible(false).setTexture('__DEFAULT');
@@ -310,19 +426,20 @@ Object.assign(Main.prototype, {
   
         // Refresh text when the actual item changes, not just when its row index changes.
         // Filtering replaces the item at row 0/1/2 while the numeric list index stays the same.
-        const renderedDataKey = [item.id, item.key, item.frame, item.name || '', item.detail || '', item.price, item.nutrition, item.exp, item.calorie, this.foodStoreMode].join('|');
+        const renderedDataKey = [item.id, item.key, item.frame, item.name || '', item.detail || '', classification, item.price, item.nutrition, item.exp, item.calorie, this.foodStoreMode].join('|');
         if (row.renderedDataKey !== renderedDataKey) {
           const box = row.descBox;
           row.nm.setPosition(box.x, box.y);
-          row.detail.setPosition(box.x, box.y + 38);
+          row.detail.setPosition(box.x, box.y + 24);
           this.fitTextToBounds(row.nm, item.name || `Food ${item.id}`, {
             width: box.w, height: 32, jaBaseSize: 18, jaMinSize: 11, jaMaxLines: 1,
             enBaseSize: 18, enMaxLines: 1, lineSpacing: 0
           });
           this.fitTextToBounds(row.detail, item.detail || '', {
-            width: box.w, height: 40, jaBaseSize: 14, jaMinSize: 9, jaMaxLines: 2,
+            width: box.w, height: 34, jaBaseSize: 14, jaMinSize: 9, jaMaxLines: 2,
             enBaseSize: 14, enMaxLines: 2, lineSpacing: 0
           });
+          row.classification.setText(classification ? `Classification: ${classification}` : '');
           row.price.setText(this.foodStoreMode ? String(Math.max(0, Math.trunc(Number(item.price) || 0))) : '');
           row.hold.setText(`Hold:${String(this.getFoodInventoryCount(item.id)).padStart(2, '0')} Carbo:${Math.max(0, Math.trunc(Number(item.nutrition) || 0))}`);
           row.stats.setText(`Yuminess:${Math.max(0, Math.trunc(Number(item.exp) || 0))} Fat:${Math.max(0, Math.trunc(Number(item.calorie) || 0))}`);
@@ -535,6 +652,7 @@ Object.assign(Main.prototype, {
         const weightGain = (calorie / 1200) * (maxWeight / 6) * 3;
         GAME_ATTRIBUTES.weight = Phaser.Math.Clamp((Number(GAME_ATTRIBUTES.weight) || minWeight) + weightGain, minWeight, maxWeight);
       }
+      MeguFoodEffects.apply(this.foodSequenceItem?.effect, this);
       // Fold the Eat objective bonus into the food's normal friendship reward.
       const foodStressBonus = this.consumeStressAction('eat');
       this.foodStressBonus = foodStressBonus;

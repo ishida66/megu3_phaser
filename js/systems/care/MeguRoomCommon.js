@@ -35,16 +35,5 @@ window.MeguRoomCommon = {
     camera.once('camerafadeoutcomplete', callback);
     camera.fadeOut(duration,0,0,0);
   },
-  openProfile() {
-    const screen = document.getElementById('megu-namechange-screen');
-    const owner = document.getElementById('megu-new-username');
-    const pet = document.getElementById('megu-new-petname');
-    const personal = document.getElementById('megu-new-personal-message');
-    const message = document.getElementById('megu-namechange-message');
-    if (!screen || !owner || !pet || !personal || !message) return;
-    owner.value = String(GAME_ATTRIBUTES.userName || '');
-    pet.value = String(GAME_ATTRIBUTES.petName || '');
-    personal.value = String(GAME_ATTRIBUTES.personalMessage || '');
-    message.textContent = ''; screen.hidden = false; owner.focus();
-  }
+  
 };

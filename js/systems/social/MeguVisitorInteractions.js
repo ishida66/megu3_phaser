@@ -179,6 +179,12 @@ Object.assign(Main.prototype, {
           this.addFriendPet(selected);this.closeFooterMenu();
         }
       });
+      if(isVisit){
+        const b=add(this.add.rectangle(320,600,200,42,0xe4d8b6).setStrokeStyle(2,0x66594b).setDepth(76).setInteractive({useHandCursor:true}));
+        add(this.add.text(320,600,'Visit Ryokan',style(20)).setOrigin(.5).setDepth(77));
+        let loading=false;
+        b.on('pointerdown',async(pointer,x,y,event)=>{event?.stopPropagation();if(loading)return;if(GAME_ATTRIBUTES.inDaycare||MeguRyokan.enrolled()){this.showMeguMessage('Retrieve your MEGU first.',false,0,true);return;}if(!selected){this.showMeguMessage('Select a player first.',false,0,true);return;}loading=true;const target=selected;try{const visitor=await fetchMeguPublicRyokan(target);if(scope.active&&!this.friendHouseTransition&&!this.visitingHouse)this.openRyokan('lobby',visitor);}catch(e){if(scope.active)this.showMeguMessage(`Could not visit Ryokan: ${e.message||e}`,false,0,true);}finally{loading=false;}});
+      }
       buttonHitbox(478,633,65,49,()=>this.closeFooterMenu());
       try{
         profiles=await fetchMeguPublicProfiles();

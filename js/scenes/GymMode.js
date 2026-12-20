@@ -18,7 +18,7 @@ class GymMode extends Phaser.Scene {
   }
 
   preload() {
-    this.load.image(this.backgroundKey, 'assets/minigame/gym@2x.png');
+    this.load.image(this.backgroundKey, 'assets/gym/gym@2x.png');
     this.load.image(this.closeKey, 'assets/menus/buttons/btn_close@2x.png');
     const main = this.scene.get('default');
     const defs = main?.characterDefs;

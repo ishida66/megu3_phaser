@@ -1,49 +1,49 @@
 {
-  "description": "Sumo minigame controls. Coordinates use top-left origin. Set optional hitboxX, hitboxY, hitboxWidth, hitboxHeight to override clickable areas independently. Opponent cards use keys matching rank option categories.",
+  "description": "Sumo minigame controls for 640x640 dohyou@2x.png. Coordinates use top-left origin. The move panels are baked into the background; these rectangles are invisible hitboxes. Optional hitboxX, hitboxY, hitboxWidth, hitboxHeight override clickable areas independently.",
   "buttons": {
     "quit": {
       "x": 544,
-      "y": 552,
+      "y": 4,
       "width": 92,
       "height": 76,
       "hitboxX": 544,
-      "hitboxY": 552,
+      "hitboxY": 4,
       "hitboxWidth": 92,
       "hitboxHeight": 76
     },
     "move_rock": {
-      "x": 128.0,
-      "y": 564.0,
-      "width": 104,
-      "height": 52
+      "x": 258,
+      "y": 476,
+      "width": 117,
+      "height": 145
     },
     "move_paper": {
-      "x": 268.0,
-      "y": 564.0,
-      "width": 104,
-      "height": 52
+      "x": 122,
+      "y": 476,
+      "width": 118,
+      "height": 145
     },
     "move_scissors": {
-      "x": 408.0,
-      "y": 564.0,
-      "width": 104,
-      "height": 52
+      "x": 393,
+      "y": 476,
+      "width": 118,
+      "height": 145
     },
     "debug_rock": {
-      "x": 188.0,
-      "y": 522.0,
+      "x": 283,
+      "y": 51,
       "width": 74,
       "height": 26
     },
     "debug_paper": {
-      "x": 283.0,
-      "y": 522.0,
+      "x": 188,
+      "y": 51,
       "width": 74,
       "height": 26
     },
     "debug_scissors": {
-      "x": 378.0,
-      "y": 522.0,
+      "x": 378,
+      "y": 51,
       "width": 74,
       "height": 26
     },

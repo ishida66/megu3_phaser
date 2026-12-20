@@ -605,3 +605,16 @@ function chooseMeguAccountBackup(scene = null) {
   if (!meguAuthUser || !meguCloudReady) { scene?.showMeguMessage?.('Log in before restoring a backup', false, 0, true); return; }
   meguBackupFileInput.click();
 }
+
+async function fetchMeguPublicRyokan(profile){
+  if(!meguSupabase||!meguAuthUser)throw new Error('Log in to visit a Ryokan.');
+  const {data,error}=await meguSupabase.rpc('visit_megu_ryokan',{target_user_id:profile.userId});
+  if(error)throw error;
+  if(!data||!data.layouts)throw new Error('Ryokan unavailable.');
+  return {...profile,layouts:data.layouts,purchasedRooms:Array.isArray(data.purchasedRooms)?data.purchasedRooms.map(Number):[]};
+}
+async function meguRyokanBook(target,action='read'){
+  if(!meguSupabase||!meguAuthUser||!target)throw new Error('Log in to view the visitor book.');
+  const {data,error}=await meguSupabase.rpc('megu_ryokan_book',{target_user_id:target,book_action:action});
+  if(error)throw error;return data;
+}

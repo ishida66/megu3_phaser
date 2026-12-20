@@ -47,6 +47,13 @@ async function startMeguGame() {
     document.head.appendChild(script);
   });
 
+  await new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="js/scenes/RyokanScene.js";script.onload=resolve;script.onerror=reject;document.head.appendChild(script);});
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'js/scenes/VendingMachineScene.js';
+    script.onload = resolve; script.onerror = reject;
+    document.head.appendChild(script);
+  });
   // Load the web font before Phaser measures or rasterizes text.
   try {
     await Promise.race([document.fonts.load('16px "Bebas Neue"'), new Promise(resolve => setTimeout(resolve, 4000))]);
@@ -68,7 +75,7 @@ async function startMeguGame() {
       clearBeforeRender: true,
       preserveDrawingBuffer: true
     },
-    scene: [Main, SumoMinigame, BallTossMinigame, JumpRopeMinigame, JockeyMinigame, AdventureIntroScene, AdventureMinigame, WalkMinigame, TakePhotoMode, ...(window.SurfMode ? [window.SurfMode] : [])]
+    scene: [Main, RyokanScene, VendingMachineScene, SumoMinigame, BallTossMinigame, JumpRopeMinigame, JockeyMinigame, AdventureIntroScene, AdventureMinigame, WalkMinigame, TakePhotoMode, ...(window.SurfMode ? [window.SurfMode] : [])]
   });
   window.meguHitboxDebug?.attach(window.game);
   // Keep the game from spending CPU/GPU time rendering an unseen tab. Phaser's
