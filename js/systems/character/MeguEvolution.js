@@ -295,7 +295,7 @@ Object.assign(Main.prototype, {
       this.pendingCharacterBgmResume = true;
     }
     if (!commit) {
-      GAME_ATTRIBUTES.charge = transition.natural ? 3 : transition.chargeBefore;
+      GAME_ATTRIBUTES.charge = transition.chargeBefore;
       save();
     }
     [transition.oldBase, transition.oldEyes, transition.newBase, transition.newEyes, transition.blocker, transition.cancelButton]
@@ -946,9 +946,13 @@ openMedicineConfirmation(itemKey, custom = null) {
       const cancelX = cx + (custom?.swapButtons ? -buttonOffset : buttonOffset);
       const makeButton = (x, texture, callback) => {
         const button = add(this.add.image(x, buttonY, texture)
-          .setDisplaySize(buttonWidth, buttonHeight)
           .setScrollFactor(0).setDepth(depth + 3)
           .setInteractive({ useHandCursor: true }));
+        const scale = Math.min(
+          buttonWidth / Math.max(1, button.width),
+          buttonHeight / Math.max(1, button.height)
+        );
+        button.setScale(scale);
         button.on('pointerdown', (pointer, localX, localY, event) => {
           if (event && event.stopPropagation) event.stopPropagation();
           // Destroy first, even if the medicine fails (e.g. inventory is empty).

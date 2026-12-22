@@ -38,9 +38,49 @@ Object.assign(Main.prototype, {
     if (!active) console.warn('[Gym] Routine did not activate', { statKey, exercise });
     return active;
   },
+  openGymTrainingResult(result) {
+    if (!result || !this.gymActive || this.gymClosing) return;
+    if (this.gymTrainingModalObjects?.length) return;
+    const objects = [];
+    this.gymTrainingModalObjects = objects;
+    if (this.cache.audio.exists('gym-training-complete-sfx')) {
+      try {
+        this.sound.play('gym-training-complete-sfx', { volume: Number(this.sfxVolume ?? 0.7) });
+      } catch (e) {
+        console.warn('[Gym] Training complete sound failed', e);
+      }
+    }
+    const add = object => { objects.push(object); return object; };
+    const depth = 100100, cx = 320, cy = 320, top = cy - 165;
+    const shade = add(this.add.rectangle(cx, cy, 640, 640, 0x000000, 0.72).setDepth(depth).setInteractive());
+    shade.on('pointerdown', (p, x, y, e) => e?.stopPropagation?.());
+    add(this.add.image(cx, cy, 'level-reward-message-bg').setDisplaySize(470, 330).setDepth(depth + 1));
+    if (this.textures.exists('gym-training-icon')) {
+      const icon = add(this.add.image(cx, top + 77, 'gym-training-icon').setDepth(depth + 2));
+      icon.setScale(Math.min(1, 68 / Math.max(icon.width, icon.height)));
+    }
+    const style = { fontFamily: 'sans-serif', fontSize: '16px', color: '#c9ff9f', stroke: '#18351b', strokeThickness: 3, align: 'center', wordWrap: { width: 420 } };
+    const statLabel = String(result.statKey || '').toUpperCase();
+    add(this.add.text(cx, top + 137, 'Training Complete!', style).setOrigin(0.5).setDepth(depth + 2));
+    add(this.add.text(
+      cx,
+      top + 202,
+      `${statLabel} +${result.gained}\n(${result.beforeValue} → ${result.afterValue})`,
+      { ...style, fontSize: '18px' }
+    ).setOrigin(0.5).setDepth(depth + 2));
+    const close = () => {
+      if (this.gymTrainingModalObjects !== objects) return;
+      this.gymTrainingModalObjects = null;
+      objects.forEach(o => { if (o?.active) o.destroy(); });
+    };
+    const okButton = add(this.add.image(cx, top + 287, 'elixir-confirm-ok')
+      .setDepth(depth + 3).setInteractive({ useHandCursor: true }));
+    okButton.setScale(Math.min(78 / Math.max(1, okButton.width), 54 / Math.max(1, okButton.height)));
+    okButton.on('pointerdown', (p, x, y, e) => { e?.stopPropagation?.(); close(); });
+  },
     openGymTrainingConfirmation(statKey) {
       if (!['power', 'agility', 'technique', 'endurance'].includes(statKey) || !this.gymActive || this.gymClosing) return;
-      if (this.gymTrainingModalObjects?.length || this.meguTrampoline || this.meguTreadmill ||
+      if (this.gymTrainingModalObjects?.length || this.pendingGymResult || this.meguTrampoline || this.meguTreadmill ||
           this.meguPunchingBag || this.meguBarbell || this.meguBallBalance || this.meguDance) return;
       const selected = this.characterDefs && (this.characterDefs[getCharacterIndex(this.characterDefs)] || this.characterDefs[0]);
       const characterId = String(selected?.id || 'ID1');
@@ -90,18 +130,23 @@ Object.assign(Main.prototype, {
         }
         else if (hasBonus) MeguFoodEffects.consumeCredit('gym');
         else GAME_ATTRIBUTES.elixir = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.elixir) || 0) - 1);
+        const beforeValue = Math.trunc(Number(record.stats[statKey]) || 5);
         record.training[statKey] = Math.max(0, Math.trunc(Number(record.training[statKey]) || 0)) + 1;
-        record.stats[statKey] = Phaser.Math.Clamp(Math.trunc(Number(record.stats[statKey]) || 5) + 1, 5, cap);
+        const afterValue = Phaser.Math.Clamp(beforeValue + 1, 5, cap);
+        record.stats[statKey] = afterValue;
+        const gained = afterValue - beforeValue;
         applyExerciseCost(weightCost ? Math.max(0, Number(GAME_ATTRIBUTES.weight) || 0) * 0.10 : 0, 0.30, this);
         applyHygieneCost(30, this);
         save(); this.updateMedicineHud?.(); this.refreshGymAttributeHud?.();
-        // Start directly after successful training. The previous delayed callback
-        // could be skipped by its scene-active guard without reporting an error.
-        // The standalone Gym buttons run their routines synchronously as well.
-        this.startGymTrainingExercise(statKey);
+        const result = { statKey, gained, beforeValue, afterValue, cap };
+        const started = this.startGymTrainingExercise(statKey);
+        if (started) this.pendingGymResult = result;
+        else this.openGymTrainingResult(result);
       };
       const makeButton = (x, texture, action) => {
-        const button = add(this.add.image(x, top + 287, texture).setDisplaySize(78, 54).setDepth(depth + 3).setInteractive({useHandCursor:true}));
+        const button = add(this.add.image(x, top + 287, texture)
+          .setDepth(depth + 3).setInteractive({ useHandCursor: true }));
+        button.setScale(Math.min(78 / Math.max(1, button.width), 54 / Math.max(1, button.height)));
         button.on('pointerdown', (p, x, y, e) => { e?.stopPropagation?.(); action(); });
       };
       makeButton(cx - 42, 'elixir-confirm-ok', confirm);
@@ -117,6 +162,7 @@ Object.assign(Main.prototype, {
     this.gymHomePosition = this.pet ? { x: this.pet.x, y: this.pet.y, look: this.look } : null;
     this.gymActive = true;
     this.gymClosing = false;
+    this.pendingGymResult = null;
     // Cancel any Home destination already queued before Gym was opened.
     if (this.pet && this.target) {
       this.target.x = this.pet.x;
@@ -133,7 +179,8 @@ Object.assign(Main.prototype, {
     MeguRoomCommon.navigation(this, false, true);
 
     MeguRoomCommon.silence(this);
-
+    const needGymCompleteSfx = !this.cache.audio.exists('gym-training-complete-sfx');
+      if (needGymCompleteSfx) this.load.audio('gym-training-complete-sfx', 'assets/sound/sfx/SE_changed.wav');
     const camera = this.cameras.main;
     const buildGym = () => {
       if (!this.gymActive) return;
@@ -239,7 +286,7 @@ Object.assign(Main.prototype, {
     if (needPunchSound) this.load.audio('sumo-sfx-beat', 'assets/sound/sfx/SE_beat.wav');
     if (needTreadmill) this.load.image('megu-gym-treadmill', 'assets/gym/treadmill@2x.png');
     if (needTrampoline) this.load.image('megu-gym-trampoline', 'assets/gym/trampouline@2x.png');
-    if (needGymBgm || needBalance || needPunch || needPunchSound || needTreadmill || needTrampoline) {
+    if (needGymBgm || needBalance || needPunch || needPunchSound || needTreadmill || needTrampoline || needGymCompleteSfx) {
       this.load.once('complete', enterGym);
       this.load.start();
     } else enterGym();
@@ -291,6 +338,11 @@ Object.assign(Main.prototype, {
       this.updateMeguDance(time, delta, renderer);
       return;
     }
+    if (this.pendingGymResult && !this.gymTrainingModalObjects?.length) {
+      const result = this.pendingGymResult;
+      this.pendingGymResult = null;
+      this.openGymTrainingResult(result);
+    }
     this.updateHomePetFacing(time);
     renderer.setPosition(this.pet.x, this.pet.y);
     renderer.setFlipX(Number(this.look) > 0);
@@ -302,6 +354,7 @@ Object.assign(Main.prototype, {
   closeGymMode() {
     if (!this.gymActive || this.gymClosing) return;
     this.gymClosing = true;
+    this.pendingGymResult = null;
     if (this.gymTrainingModalObjects) {
       this.gymTrainingModalObjects.forEach(object => { if (object?.active) object.destroy(); });
       this.gymTrainingModalObjects = null;

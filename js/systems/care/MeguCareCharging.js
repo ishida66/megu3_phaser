@@ -54,6 +54,7 @@ Object.assign(Main.prototype, {
         addButton('shiny', 363, 395, 85, 85, () => this.confirmChargingAction('change shiny form', 'rainbowZ', 'Rainbow Z', () => this.toggleShinyForm()));
   
         const getPowerKey = () => (GAME_ATTRIBUTES.allowEvolution ? 'evolution-enable-icon' : 'evolution-block-icon');
+        const getPowerTextKey = () => (GAME_ATTRIBUTES.allowEvolution ? 'evolution-allow-text' : 'evolution-block-text');
         const powerKey = getPowerKey();
         const powerHitbox = MeguMenuLayouts.button(this, 'charging_room', 'evolution_toggle', { x: 505, y: 395, width: 85, height: 85 });
         if (this.textures.exists(powerKey)) {
@@ -67,6 +68,16 @@ Object.assign(Main.prototype, {
             .setScrollFactor(0));
           this.chargingRoomPowerImage = power;
         }
+        const powerTextKey = getPowerTextKey();
+        if (this.textures.exists(powerTextKey)) {
+          const powerLabel = add(this.add.image(
+            powerHitbox.x + powerHitbox.width / 2,
+            powerHitbox.y + powerHitbox.height + 15,
+            powerTextKey
+          ).setOrigin(0.5, 0).setDepth(50019).setScrollFactor(0));
+          this.chargingRoomPowerLabel = powerLabel;
+        }
+
         addButton('evolution_toggle', powerHitbox.x, powerHitbox.y, powerHitbox.width, powerHitbox.height, () => {
           this.confirmChargingAction(GAME_ATTRIBUTES.allowEvolution ? 'disable evolution' : 'enable evolution', null, null, () => {
             GAME_ATTRIBUTES.allowEvolution = !GAME_ATTRIBUTES.allowEvolution;
@@ -74,6 +85,10 @@ Object.assign(Main.prototype, {
             const key = getPowerKey();
             if (this.chargingRoomPowerImage && this.chargingRoomPowerImage.active && this.textures.exists(key)) {
               this.chargingRoomPowerImage.setTexture(key).setDisplaySize(powerHitbox.width, powerHitbox.height);
+            }
+            const textKey = getPowerTextKey();
+            if (this.chargingRoomPowerLabel && this.chargingRoomPowerLabel.active && this.textures.exists(textKey)) {
+              this.chargingRoomPowerLabel.setTexture(textKey);
             }
             persistGameAttributes();
             // A daily reward blocked at 3 charges remains pending until
@@ -121,7 +136,9 @@ Object.assign(Main.prototype, {
       const finish = () => {
         MeguRoomCommon.destroy(this.chargingRoomObjects);
         this.chargingRoomObjects = [];
+        this.meguRenderer?.setDepth(4.15);
         this.chargingRoomPowerImage = null;
+        this.chargingRoomPowerLabel = null;        
         this.chargingRoomActive = false;
         this.chargingRoomClosing = false;
         // Restore the four home navigation hitboxes only after leaving the room.

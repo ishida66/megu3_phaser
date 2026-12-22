@@ -406,13 +406,16 @@ openFooterMenu(kind, options = {}) {
         const storeClose = MeguMenuLayouts.button(this, 'store', 'close', { x: 474, y: 690, width: 98, height: 74 });
         addStoreHotspot(storeClose.hitboxX ?? storeClose.x, storeClose.hitboxY ?? storeClose.y, storeClose.hitboxWidth ?? storeClose.width, storeClose.hitboxHeight ?? storeClose.height, () => this.closeFooterMenu());
       }
-  
       if (isOptionsMenu) {
         const addSettingsHotspot = (x, y, width, height, callback, label = 'SETTING') => {
-          const id = label.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/_$/,'');
-          const zone = MeguMenuLayouts.zone(this,'options',id,{x,y,width,height})
+          const id = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/_$/, '');
+          const zone = MeguMenuLayouts.zone(this, 'options', id, { x, y, width, height })
             .setScrollFactor(0).setDepth(34).setInteractive({ useHandCursor: true });
-          zone.on('pointerdown', callback);
+          zone.on('pointerdown', (pointer, localX, localY, event) => {
+            if (event && event.stopPropagation) event.stopPropagation();
+            if (this.activeFooterMenu !== 'options') return;
+            callback(pointer);
+          });
           objects.push(zone);
           return zone;
         };
@@ -427,14 +430,23 @@ openFooterMenu(kind, options = {}) {
           if (channel === 'bgm') this.setMusicVolume(value);
           else this.setSfxVolume(value);
         };
-        for (const [channel, y] of [['bgm', 172], ['sfx', 202]]) {
-          const left = 280, width = 180, height = 18;
-          add(this.add.rectangle(left, y, width, height, 0xd0d0d0).setOrigin(0, 0.5).setStrokeStyle(1, 0x555555).setDepth(32));
-          const fill = add(this.add.rectangle(left, y, width, height, 0x777777).setOrigin(0, 0.5).setDepth(33));
-          const knob = add(this.add.rectangle(left, y, 4, height, 0x333333).setDepth(33));
+        const volumeDefaults = {
+          bgm: { x: 256, y: 171, width: 200, height: 24 },
+          sfx: { x: 256, y: 290, width: 200, height: 24 }
+        };
+        for (const [channel, fallback] of Object.entries(volumeDefaults)) {
+          const cfg = MeguMenuLayouts.button(this, 'options', channel + '_volume', fallback);
+          const left = cfg.x;
+          const width = cfg.width;
+          const centerY = cfg.y + cfg.height / 2;
+          const barHeight = 18;
+          add(this.add.rectangle(left, centerY, width, barHeight, 0xd0d0d0).setOrigin(0, 0.5).setStrokeStyle(1, 0x555555).setDepth(32));
+          const fill = add(this.add.rectangle(left, centerY, width, barHeight, 0x777777).setOrigin(0, 0.5).setDepth(33));
+          const knob = add(this.add.rectangle(left, centerY, 4, barHeight, 0x333333).setDepth(33));
           bars[channel] = { left, width, fill, knob };
-          const zone = addSettingsHotspot(left, y - 12, width, 24, pointer => {
-            dragging = { channel, id: pointer.id }; updateBar(channel, pointer);
+          addSettingsHotspot(cfg.x, cfg.y, cfg.width, cfg.height, pointer => {
+            dragging = { channel, id: pointer.id };
+            updateBar(channel, pointer);
           }, channel + ' volume');
         }
         this.settingsVolumeMarkers = { refresh: () => {
@@ -450,15 +462,26 @@ openFooterMenu(kind, options = {}) {
         });
         scope.listen(this.input, 'pointerup', () => { dragging = null; });
         scope.listen(this.input, 'pointerupoutside', () => { dragging = null; });
-        add(this.add.rectangle(518, 187, 90, 28, 0xffffff).setStrokeStyle(1, 0x555555).setDepth(32));
-        add(this.add.text(518, 187, 'MUTE ALL', style).setOrigin(0.5).setDepth(33));
-        addSettingsHotspot(473, 173, 90, 28, () => { this.setMusicVolume(0); this.setSfxVolume(0); }, 'mute all');
-        const privacyBox = add(this.add.rectangle(290, 232, 18, 18, 0xffffff).setStrokeStyle(1, 0x555555).setDepth(33));
-        const privacyCheck = add(this.add.text(290, 232, GAME_ATTRIBUTES.hideFromDiscovery ? '✓' : '', {
+
+        const muteCfg = MeguMenuLayouts.button(this, 'options', 'mute_all', { x: 472, y: 228, width: 90, height: 28 });
+        const muteCenterX = muteCfg.x + muteCfg.width / 2;
+        const muteCenterY = muteCfg.y + muteCfg.height / 2;
+        add(this.add.rectangle(muteCenterX, muteCenterY, muteCfg.width, muteCfg.height, 0xffffff).setStrokeStyle(1, 0x555555).setDepth(32));
+        add(this.add.text(muteCenterX, muteCenterY, 'MUTE ALL', style).setOrigin(0.5).setDepth(33));
+        addSettingsHotspot(muteCfg.x, muteCfg.y, muteCfg.width, muteCfg.height, () => {
+          this.setMusicVolume(0);
+          this.setSfxVolume(0);
+        }, 'mute all');
+
+        const privacyCfg = MeguMenuLayouts.button(this, 'options', 'hide_account_from_friends', { x: 256, y: 413, width: 20, height: 20 });
+        const privacyCenterX = privacyCfg.x + privacyCfg.width / 2;
+        const privacyCenterY = privacyCfg.y + privacyCfg.height / 2;
+        add(this.add.rectangle(privacyCenterX, privacyCenterY, privacyCfg.width, privacyCfg.height, 0xffffff).setStrokeStyle(1, 0x555555).setDepth(33));
+        const privacyCheck = add(this.add.text(privacyCenterX, privacyCenterY, GAME_ATTRIBUTES.hideFromDiscovery ? '✓' : '', {
           fontFamily: 'Arial, sans-serif', fontSize: '17px', color: '#000000'
         }).setOrigin(0.5).setDepth(34));
         let privacySaving = false;
-        addSettingsHotspot(281, 223, 18, 18, async () => {
+        addSettingsHotspot(privacyCfg.x, privacyCfg.y, privacyCfg.width, privacyCfg.height, async () => {
           if (privacySaving) return;
           privacySaving = true;
           const previous = !!GAME_ATTRIBUTES.hideFromDiscovery;
@@ -477,14 +500,20 @@ openFooterMenu(kind, options = {}) {
             this.showMeguMessage('Could not save privacy setting', false, 0, true);
           } finally { privacySaving = false; }
         }, 'HIDE ACCOUNT FROM FRIENDS');
-        addSettingsHotspot(117, 253, 270, 80, () => exportMeguAccountBackup(this), 'EXPORT ACCOUNT BACKUP');
-        addSettingsHotspot(117, 343, 270, 80, () => chooseMeguAccountBackup(this), 'RESTORE ACCOUNT BACKUP');
-        addSettingsHotspot(179, 433, 208, 80, async () => {
+
+        addSettingsHotspot(70, 485, 228, 67, () => exportMeguAccountBackup(this), 'EXPORT ACCOUNT BACKUP');
+        addSettingsHotspot(345, 485, 228, 67, () => chooseMeguAccountBackup(this), 'RESTORE ACCOUNT BACKUP');
+        addSettingsHotspot(243, 570, 154, 60, async () => {
           this.closeFooterMenu();
           await logoutMeguAccount();
         }, 'SETTINGS LOG OUT');
-        addSettingsHotspot(522, 728, 49, 37, () => this.closeFooterMenu(), 'SETTINGS QUIT');
+        addSettingsHotspot(243, 644, 154, 60, () => {
+          if (typeof this.openGameCredits === 'function') this.openGameCredits();
+          else this.showMeguMessage('Game credits coming soon!', true, 2500, true);
+        }, 'GAME CREDITS');
+        addSettingsHotspot(474, 690, 98, 74, () => this.closeFooterMenu(), 'SETTINGS QUIT');
       }
+      
     },
 initializeHomeNavigationControls() {
       // Sumo stat training is available in the dedicated Gym mode.

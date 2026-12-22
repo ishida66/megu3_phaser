@@ -98,7 +98,7 @@ Object.assign(Main.prototype, {
     this.load.image('elixir-hud-icon', 'assets/objects/icon_hiyaku_pink@2x.png');
     this.load.image('level-reward-message-bg', ART.levelRewardMessageBackground);
     this.load.image('gym-training-icon', 'assets/menus/buttons/button_warumegu.png');
-    this.load.image('elixir-confirm-icon', 'assets/menus/buttons/listIcon_elixir.png');
+    this.load.image('elixir-confirm-icon', 'assets/menus/buttons/listIcon_elixir@2x.png');
     this.load.image('voltamin-confirm-icon', 'assets/menus/buttons/listIcon_voltamin.png');
     this.load.image('voltamin-lite-confirm-icon', 'assets/menus/buttons/listIcon_voltamin_lite.png');
     this.load.image('elixir-confirm-ok', 'assets/menus/buttons/btn_ok@2x.png');
@@ -169,6 +169,8 @@ Object.assign(Main.prototype, {
     this.load.image('menu-megu-potions', 'assets/menus/menu_megu_potions@2x.png');
     this.load.image('menu-store', ART.menuStore);
     this.load.image('charging-room-background', 'assets/menus/charging_room@2x.png');
+    this.load.image('evolution-allow-text', 'assets/menus/buttons/allow_evolution_text@2x.png');
+    this.load.image('evolution-block-text', 'assets/menus/buttons/block_evolution_text@2x.png');
     this.load.image('evolution-block-icon', 'assets/menus/buttons/evolution_block.png');
     this.load.image('evolution-enable-icon', 'assets/menus/buttons/evolution_enable.png');
     this.load.image('gym-background', 'assets/gym/gym@2x.png');
