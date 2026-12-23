@@ -350,11 +350,11 @@ Object.assign(Main.prototype, {
       const visitBar=this.add.image(visitBarLayout.x,visitBarLayout.y,'visit-bar').setOrigin(0,0).setDisplaySize(visitBarLayout.width,visitBarLayout.height).setDepth(5.95);
       const ownerName=String(house.username || profile.username || 'MEGU Friend');
       const visitorPetName=String(house.petName || profile.petName || 'MEGU');
-      const ownerMessage=String(house.message || profile.message || ['Welcome to my house!','Please make yourself at home!','Thanks for visiting!'][Phaser.Math.Between(0,2)]);
+      const ownerMessage=String( house.personalMessage || profile.personalMessage || house.message || profile.message || ['Welcome to my house!', 'Please make yourself at home!', 'Thanks for visiting!'][Phaser.Math.Between(0, 2)] ).trim();
       const visitInfoStyle={fontFamily:'Arial, sans-serif',fontSize:'22px',fontStyle:'bold',color:'#FFFFFF',stroke:'#806F5A',strokeThickness:5,padding:{x:1,y:1}};
       const visitOwnerText=this.add.text(roomLayout('owner_label',18,662,220,22).x,roomLayout('owner_label',18,662,220,22).y,`Owner: ${ownerName}`,visitInfoStyle).setDepth(6.1).setScrollFactor(0);
       const visitPetText=this.add.text(roomLayout('pet_label',18,718,220,22).x,roomLayout('pet_label',18,718,220,22).y,`MEGU: ${visitorPetName}`,visitInfoStyle).setDepth(6.1).setScrollFactor(0);
-      const visitMessageText=this.add.text(roomLayout('message_label',18,774,220,22).x,roomLayout('message_label',18,774,220,22).y,`Message: ${ownerMessage}`,{...visitInfoStyle,fontSize:'18px',fontStyle:'normal',wordWrap:{width:220}}).setDepth(6.1).setScrollFactor(0);
+      const visitMessageText=this.add.text(roomLayout('message_label',18,774,604,22).x,roomLayout('message_label',18,774,220,22).y,`Message: ${ownerMessage}`,{...visitInfoStyle,fontSize:'18px',fontStyle:'normal',wordWrap:{width:220}}).setDepth(6.1).setScrollFactor(0);
       const visitFooter = this.add.image(0, 844, 'visit-footer').setOrigin(0,0).setDisplaySize(W,106).setDepth(7.2).setScrollFactor(0);
       const visitorGiftButtons = [];
       const footerZone = (id,x,y,width,height,depth) => {

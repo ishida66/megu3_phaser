@@ -30,6 +30,12 @@ openFooterMenu(kind, options = {}) {
       const menuCanvasHeight = isArtworkMenu ? CANVAS_H : H;
       const menuCenterY = menuCanvasHeight / 2;
       const launchMegu = () => { const def=this.characterDefs && (this.characterDefs[getCharacterIndex(this.characterDefs)] || this.characterDefs[0]); if(!def)return def; const paths=meguAssetPaths(def.id,GAME_ATTRIBUTES.shiny===true); return {...def,logicalId:def.id,id:paths.key,image:paths.image,json:paths.json,textureKey:paths.key}; };
+      const canAccessPreview = () => typeof meguHasRole === 'function' && meguHasRole('tester');
+      const showComingSoon = () => {
+        if (typeof this.showMeguMessage === 'function') {
+          this.showMeguMessage('Coming soon!', true, 2500, true);
+        }
+      };
       // Care button coordinates are authored in the Care artwork's own logical
       // 640x950 coordinate space. Convert them through the actual displayed
       // artwork bounds so hitboxes remain aligned if the artwork is scaled.
@@ -172,8 +178,16 @@ openFooterMenu(kind, options = {}) {
             this.closeFooterMenu(); this.scene.pause('default');
             this.scene.launch('SurfMode', { playerMeguDef }); this.scene.bringToTop('SurfMode');
           } }, // Surfing.
-          { id: 'farm', x: 446, y: 443, width: 85, height: 114, enabled: true, action: () => this.openFarmRoom() },
-          { id: 'ryokan', x: 110, y: 588, width: 85, height: 116, enabled: true, action: () => this.openRyokan() }
+          { id: 'farm', x: 446, y: 443, width: 85, height: 114, enabled: true, action: () => {
+            if (!canAccessPreview()) { showComingSoon(); return; }
+            this.openFarmRoom();
+          } },
+          { id: 'ryokan', x: 110, y: 588, width: 85, height: 116, enabled: true, action: () => {
+            if (!canAccessPreview()) { showComingSoon(); return; }
+            this.openRyokan();
+          } }
+          //{ id: 'farm', x: 446, y: 443, width: 85, height: 114, enabled: true, action: () => this.openFarmRoom() },
+          //{ id: 'ryokan', x: 110, y: 588, width: 85, height: 116, enabled: true, action: () => this.openRyokan() }
         ];
         outingItems.forEach(item => {
           const cfg = MeguMenuLayouts.button(this, 'outing', item.id, { x: item.x, y: item.y, width: item.width, height: item.height });
@@ -396,7 +410,11 @@ openFooterMenu(kind, options = {}) {
           { id: 'furniture', x: 278, y: 153, width: 85, height: 114, action: () => { this.closeFooterMenu(); this.toggleFurnitureStore(); } },
           { id: 'background', x: 446, y: 153, width: 85, height: 114, action: () => { this.closeFooterMenu(); this.toggleBg(true, true); } },
           { id: 'special', x: 110, y: 298, width: 85, height: 138, action: () => { this.closeFooterMenu(); this.toggleSpecialStore(); } },
-          { id: 'vending_machine', x: 278, y: 298, width: 85, height: 138, action: () => this.openVendingMachine() },
+          //{ id: 'vending_machine', x: 278, y: 298, width: 85, height: 138, action: () => this.openVendingMachine() },
+          { id: 'vending_machine', x: 278, y: 298, width: 85, height: 138, action: () => {
+            if (!canAccessPreview()) { showComingSoon(); return; }
+            this.openVendingMachine();
+          } },
           { id: 'sell_furniture', x: 446, y: 298, width: 85, height: 138, action: () => { this.closeFooterMenu(); this.toggleFurnitureSell(); } }
         ];
         storeButtons.forEach(item => {

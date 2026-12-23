@@ -379,8 +379,9 @@ Object.assign(Main.prototype, {
         return true;
       });
   },
-  // Natural charges (daily login, tester rewards) accumulate up to 999 when
-  // evolution is blocked. When evolution is enabled, 4+ charges trigger evolution.
+// Natural charges (daily login, tester rewards) accumulate up to 999 when
+  // evolution is blocked. When evolution is enabled, 4+ charges trigger natural
+  // evolution at most once per local calendar day.
   addEvolutionCharge(amount = 1) {
     const allowEvolution = GAME_ATTRIBUTES.allowEvolution !== false;
     const increment = Math.max(0, Math.trunc(Number(amount) || 0));
@@ -400,11 +401,20 @@ Object.assign(Main.prototype, {
         : 'MEGU fully charge');
     }
 
-    if (allowEvolution && GAME_ATTRIBUTES.charge >= 4 && !this.pendingFullChargeEvolution) {
+    const today = localCalendarDay(new Date());
+    const naturalAlreadyTriggeredToday = GAME_ATTRIBUTES.lastNaturalEvolutionDay === today;
+
+    if (allowEvolution && GAME_ATTRIBUTES.charge >= 4 && !naturalAlreadyTriggeredToday && !this.pendingFullChargeEvolution) {
       const triggerEvolution = () => {
-        this.showMedicineNotice('MEGU fully charge');
         this.pendingFullChargeEvolution = false;
         if (GAME_ATTRIBUTES.charge < 4) return;
+        const triggerDay = localCalendarDay(new Date());
+        if (GAME_ATTRIBUTES.lastNaturalEvolutionDay === triggerDay) return;
+        // Mark today before launching so cancelling or returning home won't re-trigger.
+        GAME_ATTRIBUTES.lastNaturalEvolutionDay = triggerDay;
+        persistGameAttributes();
+
+        this.showMedicineNotice('MEGU fully charge');
         const currentDef = this.characterDefs[getCharacterIndex(this.characterDefs)] || null;
         const currentId = String(currentDef && currentDef.id || GAME_ATTRIBUTES.petId || '');
         const candidates = this.getEvolutionCandidates(currentId);
@@ -972,29 +982,28 @@ checkDailyCharge() {
         // is still loading the authenticated player's cloud save.
         if (typeof meguCloudReady !== 'undefined' && !meguCloudReady) return;
         const now = new Date();
-        // One charge per local calendar day. When evolution is blocked, daily
-        // charges continue accumulating up to 999 for future currency use.
+        // One charge per local calendar day regardless of whether evolution is
+        // blocked or enabled (up to 999).
         const today = localCalendarDay(now);
-        if (GAME_ATTRIBUTES.lastDailyChargeDay === today) return;
         const maxCharge = 999;
         const currentCharge = Phaser.Math.Clamp(Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0), 0, maxCharge);
-        if (GAME_ATTRIBUTES.allowEvolution === false) {
-          if (currentCharge >= maxCharge) return;
-          this.addEvolutionCharge(1);
+        const allowEvolution = GAME_ATTRIBUTES.allowEvolution !== false;
+        const dailyClaimed = GAME_ATTRIBUTES.lastDailyChargeDay === today;
+
+        if (!dailyClaimed && currentCharge < maxCharge) {
+          // Always award the daily charge first on the first login of the day.
+          // If evolution is enabled and charge reaches 4+, addEvolutionCharge(1)
+          // also runs the once-per-day natural evolution check.
           GAME_ATTRIBUTES.lastDailyChargeDay = today;
+          this.addEvolutionCharge(1);
           persistGameAttributes();
           return;
         }
-        // Evolution is enabled: if 4+ charges are already stored, trigger/resume
-        // evolution instead of claiming another daily charge.
-        if (currentCharge >= 4) {
-          this.addEvolutionCharge(0); // Resume an interrupted evolution.
-          return;
+
+        // Daily charge already claimed (or at max 999): if evolution is enabled
+        // and 4+ charges are stored, trigger natural evolution at most once/day.
+        if (allowEvolution && currentCharge >= 4 && GAME_ATTRIBUTES.lastNaturalEvolutionDay !== today) {
+          this.addEvolutionCharge(0);
         }
-        // Award first, then mark the day as claimed. Medicine has its own
-        // path and must never be used for this daily reward.
-        this.addEvolutionCharge(1);
-        GAME_ATTRIBUTES.lastDailyChargeDay = today;
-        persistGameAttributes();
       }
 });

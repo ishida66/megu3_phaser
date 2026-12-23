@@ -424,7 +424,25 @@ window.SurfMode = class SurfMode extends Phaser.Scene {
       const timing=this.elapsed/1.6;const half=.12*([1,.75,.5][Math.min(2,this.attempt)]);this.startButton.setScale(1+this.paddlePulse*.12);this.startLabel.setScale(1+this.paddlePulse*.12);if(this.takeoffDelay===0)this.startButton.setFillStyle(Math.abs(timing-.72)<=half?0x35ad75:0x367b9c);
       this.meter.fillStyle(0xffffff).fillRect(80,145,480,22);this.meter.fillStyle(0x56c477).fillRect(80+480*(.72-half),145,480*half*2,22);this.meter.fillStyle(0xff9b32).fillRect(80+480*this.elapsed/1.6,140,5,32);this.help.setText(`Timing ${Math.min(3,this.attempt+1)}/3 • tap PADDLE in green`);}
   }
-  finish(){if(this.phase==='result')return;this.phase='result';this.flipOffset=0;this.spinMirror=1;this.grinding=false;const gold=Math.floor(this.score/2);if(gold>0){if(typeof this.home.changeGold==='function')this.home.changeGold(gold);else{GAME_ATTRIBUTES.gold=(Number(GAME_ATTRIBUTES.gold)||0)+gold;save();}}this.message.setText(`FINISHED!\n${this.score} points\n+${gold} GOLD`);this.help.setText('Returning home…');this.time.delayedCall(3000,()=>this.leave());}
+  finish() {
+    if (this.phase === 'result') return;
+    this.phase = 'result';
+    this.flipOffset = 0;
+    this.spinMirror = 1;
+    this.grinding = false;
+    const gold = Math.floor(this.score / 2);
+    if (gold > 0) {
+      if (typeof this.home.changeGold === 'function') this.home.changeGold(gold);
+      else { GAME_ATTRIBUTES.gold = (Number(GAME_ATTRIBUTES.gold) || 0) + gold; }
+    }
+    if (typeof applyExerciseCost === 'function') {
+      applyExerciseCost(0, 0.30, this.home);
+    }
+    save();
+    this.message.setText(`FINISHED!\n${this.score} points\n+${gold} GOLD`);
+    this.help.setText('Returning home…');
+    this.time.delayedCall(3000, () => this.leave());
+  }
   startSurfMusic(){
     if(this.returned || this.music?.isPlaying) return;
     if(!this.cache.audio.exists('surf-bgm')) { console.error('[Surf] Audio not cached: assets/sound/bgm/tunetank_surfrock.mp3'); return; }

@@ -207,9 +207,18 @@ async function fetchMeguPublicProfiles() {
         .map(value => JSON.parse(JSON.stringify(value)));
       const shiny = [row.shiny, petForm.shiny, saved.shiny, row.public_data && row.public_data.shiny]
         .some(meguPublicBoolean);
-      return { userId: String(row.user_id), username: String(row.username || 'Player'),
-        petName: String(row.pet_name || 'MEGU'), petId: String(row.pet_id || petForm.pet_id || saved.petId || 'ID1').toUpperCase(),
-        level: Number(row.level ?? row.pet_level ?? petForm.level ?? saved.level) || null, shiny, accessories };
+      const personalMessage = String(
+        row.personal_message ?? row.personalMessage ??
+        saved.personalMessage ?? saved.personal_message ??
+        row.public_data?.personalMessage ?? row.public_data?.personal_message ?? ''
+      ).trim();
+      return {
+        userId: String(row.user_id), username: String(row.username || 'Player'),
+        petName: String(row.pet_name || 'MEGU'),
+        petId: String(row.pet_id || petForm.pet_id || saved.petId || 'ID1').toUpperCase(),
+        level: Number(row.level ?? row.pet_level ?? petForm.level ?? saved.level) || null,
+        shiny, accessories, personalMessage
+      };
     });
 }
 
@@ -253,10 +262,18 @@ async function fetchMeguPublicHouse(userId) {
   } catch (error) {
     console.warn('[MEGU] Could not load the dedicated public message-board feed; using messages included with the house response:', error.message || error);
   }
+  const personalMessage = String(
+    row.personal_message ?? row.personalMessage ??
+    saved.personalMessage ?? saved.personal_message ??
+    row.public_data?.personalMessage ?? row.public_data?.personal_message ?? ''
+  ).trim();
   return {
     userId: String(row.user_id || userId), username: String(row.username || 'Player'),
-    petName: String(row.pet_name || 'MEGU'), petId: String(row.pet_id || petForm.pet_id || saved.petId || 'ID1').toUpperCase(), shiny: [row.shiny, petForm.shiny, saved.shiny, row.public_data && row.public_data.shiny].some(meguPublicBoolean),
+    petName: String(row.pet_name || 'MEGU'),
+    petId: String(row.pet_id || petForm.pet_id || saved.petId || 'ID1').toUpperCase(),
+    shiny: [row.shiny, petForm.shiny, saved.shiny, row.public_data && row.public_data.shiny].some(meguPublicBoolean),
     bg: Number(row.bg), furn: row.furn.filter(item => item && typeof item === 'object'), accessories,
+    personalMessage,
     messageBoardMessages: boardMessages.filter(item => item && typeof item === 'object')
   };
 }
