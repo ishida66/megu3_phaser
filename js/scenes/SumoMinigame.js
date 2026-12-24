@@ -286,7 +286,7 @@ class SumoMinigame extends Phaser.Scene {
     try { this.sumoMusic = this.sound.add('sumo-bgm', {loop:true, volume:this.returnMusicVolume}); this.sumoMusic.play(); } catch(e) {}
     this.events.once('shutdown', this.cleanup, this);
   }
-  showOpponentSelection(add) {
+showOpponentSelection(add) {
     const selectionStartIndex = this.objects.length;
     const promotion = this.sumoCareer.promotion;
     const daiBonus = MeguFoodEffects.credits('dai-yokozuna challenge');
@@ -294,20 +294,33 @@ class SumoMinigame extends Phaser.Scene {
     const options = promotion
       ? [{key:'promotion',label:'Promotion bout',description:`Bout ${(Number(promotion.wins)||0)+1} of ${promotion.required}`,rankIndex:promotion.targetRankIndex}]
       : [...sumoOpponentRankOptions(this.playerRankIndex), {key:'dai_yokozuna',label:'Dai Yokozuna challenge',description:daiChallengeUsedToday?'Daily challenge used · Available tomorrow':`Once per day${daiBonus ? ` + ${daiBonus} bonus` : ''} · All stats: 120 · 100,000 Gold + 5% Golden Ticket`,rankIndex:SUMO_RANKS.length-1,disabled:daiChallengeUsedToday}];
-    // The artwork contains the card frames, labels and OK artwork.
-    // Display at native size, top-left anchored, without stretching.
+
+    // The artwork contains the card frames, header text, and OK button.
+    // Display at native size, centered in the 640x640 play area.
     const panelKey = promotion ? 'sumo-select-rankup-panel' : 'sumo-select-panel';
     const panelTexture = this.textures.get(panelKey).getSourceImage();
-    const panelLeft = (640 - panelTexture.width) / 2;
-    const panelTop = (640 - panelTexture.height) / 2;
+    const panelW = panelTexture.width;
+    const panelH = panelTexture.height;
+    const panelLeft = (640 - panelW) / 2;
+    const panelTop = (640 - panelH) / 2;
     const sx = x => panelLeft + x;
     const sy = y => panelTop + y;
     const panel = add(this.add.image(panelLeft, panelTop, panelKey).setOrigin(0).setDepth(20));
-    add(this.add.text(sx(320), sy(45), `Rank: ${sumoRankName(this.playerRankIndex)}`, {
-      ...textStyle(19), fontStyle:'bold', color:'#000000', align:'center'
-    }).setOrigin(.5).setDepth(23));
-    // Match the four slots in the supplied 640x340 reference.
-    const slots = [80, 240, 400, 560];
+
+    // Player class: small white label at the bottom-left of both panels.
+    add(this.add.text(sx(12), sy(panelH - 8), `Rank: ${sumoRankName(this.playerRankIndex)}`, {
+      ...textStyle(11), fontStyle:'bold', color:'#ffffff', align:'left'
+    }).setOrigin(0, 1).setDepth(23));
+
+    // Card slot geometry matched to both sumo_select@2x.png and sumo_select_rankup@2x.png.
+    const slotRatios = [0.126, 0.375, 0.624, 0.874];
+    const cardW = panelW * (promotion ? 0.442 : 0.235);
+    const cardH = panelH * 0.536;
+    const cardCy = sy(panelH * 0.420);
+    const spriteBottomY = sy(panelH * 0.655);
+    const spriteSize = Math.min(cardW * 0.88, cardH * 0.88);
+    const labelY = sy(panelH * 0.710);
+
     const ordered = promotion ? [options[0]] : [options[3], options[0], options[1], options[2]];
     const cards = [];
     const contenderNames = this.sumoSelectionCandidates.map((candidate, i) => {
@@ -324,27 +337,32 @@ class SumoMinigame extends Phaser.Scene {
     ordered.forEach((option, i) => {
       if (!option) return;
       const candidateIndex = promotion ? 2 : i;
-      const x = sx(promotion ? 320 : slots[i]);
+      const x = promotion ? sx(panelW * 0.5) : sx(panelW * slotRatios[i]);
       const candidate = this.sumoSelectionCandidates[candidateIndex];
       const textureKey = `sumo-select-opponent-${candidate.id}`;
       const prefix = String(candidate?.id || this.opponentMeguId);
       const texture = this.textures.get(textureKey);
       const frame = [`${prefix}_3-2x`, `${prefix}_3`].find(name => texture?.has(name));
-      if (frame) add(this.add.image(x, sy(231), textureKey, frame).setOrigin(.5, 1).setDisplaySize(150,150).setDepth(22));
+      if (frame) add(this.add.image(x, spriteBottomY, textureKey, frame).setOrigin(.5, 1).setDisplaySize(spriteSize, spriteSize).setDepth(22));
       const name = contenderNames[candidateIndex];
       const rank = option.key === 'dai_yokozuna' ? 'Dai Yokozuna' : sumoRankName(option.rankIndex);
-      add(this.add.text(x, sy(235), `${name}\n${rank}`, {
-        ...textStyle(12), fontStyle:'bold', color:'#000000', align:'center',
-        wordWrap:{width:148}, lineSpacing:1
+      add(this.add.text(x, labelY, `${name}\n${rank}`, {
+        ...textStyle(12), fontStyle:'bold', color:'#ffffff', align:'center',
+        wordWrap:{width: Math.max(80, cardW - 4)}, lineSpacing:1
       }).setOrigin(.5,0).setDepth(23));
-      const highlight = add(this.add.rectangle(x, sy(155), 150, 150, 0xffffff, 0)
+      const highlight = add(this.add.rectangle(x, cardCy, cardW, cardH, 0xffffff, 0)
         .setStrokeStyle(4, 0xffff66, 1).setDepth(23).setVisible(false));
-      const hit = add(this.add.zone(x, sy(155), 150, 150).setDepth(24).setInteractive({useHandCursor:true}));
+      const hit = add(this.add.zone(x, cardCy, cardW, cardH).setDepth(24).setInteractive({useHandCursor:true}));
       if (!option.disabled) hit.on('pointerdown', () => selectCard(i));
-      else add(this.add.text(x, sy(151), 'USED TODAY', {...textStyle(12),fontStyle:'bold',color:'#ffffff',stroke:'#000000',strokeThickness:3}).setOrigin(.5).setDepth(24));
+      else add(this.add.text(x, cardCy, 'USED TODAY', {...textStyle(12),fontStyle:'bold',color:'#ffffff',stroke:'#000000',strokeThickness:3}).setOrigin(.5).setDepth(24));
       cards.push({index:i,highlight});
     });
-    const ok = add(this.add.zone(sx(325), sy(315), 45, 34).setDepth(25).setInteractive({useHandCursor:true}));
+
+    const okX = sx(panelW * 0.5);
+    const okY = sy(panelH * (promotion ? 0.916 : 0.898));
+    const okW = Math.max(48, panelW * (promotion ? 0.125 : 0.095));
+    const okH = Math.max(32, panelH * (promotion ? 0.135 : 0.16));
+    const ok = add(this.add.zone(okX, okY, okW, okH).setDepth(25).setInteractive({useHandCursor:true}));
     ok.on('pointerdown', () => {
       if (chosenIndex < 0 || this.opponentSelected || this.finished) return;
       const option = ordered[chosenIndex];
@@ -370,49 +388,49 @@ class SumoMinigame extends Phaser.Scene {
           this.opponentLoseFrame = frame(12);
         }
       }
-        if (option.key==='dai_yokozuna') {
-          const today = localCalendarDay();
-          if (String(this.sumoCareer.daiYokozunaChallengeDay || '') === today) {
-            if (!MeguFoodEffects.consumeCredit('dai-yokozuna challenge')) return;
-          } else this.sumoCareer.daiYokozunaChallengeDay = today;
-          save();
-        }
-        this.opponentSelected=true;
-        this.opponentCategory=option.key;
-        this.isDaiYokozunaChallenge = option.key==='dai_yokozuna';
-        this.matchHudObjects?.forEach(object=>object.setVisible(true));
-        const guest = this.guestOpponent;
-        const guestRank = guest ? Number(guest.sumoRankIndex) : -999;
-        const guestTotal = guest ? ['power','agility','technique','endurance'].reduce((sum,key) => sum + (Number(guest.sumoStats?.[key]) || 5), 0) : 0;
-        const targetStats = sumoStatsForRank(option.rankIndex, 'technician');
-        const targetTotal = ['power','agility','technique','endurance'].reduce((sum,key) => sum + (Number(targetStats[key]) || 5), 0);
-        this.isGuestOpponent = !!guest && !this.isDaiYokozunaChallenge
-          && Math.abs(guestRank - option.rankIndex) <= 3
-          && Math.abs(guestTotal - targetTotal) <= 28
-          && Phaser.Math.Between(1, 100) <= 55;
-        this.opponentRankIndex = this.isGuestOpponent ? guestRank : option.rankIndex;
-        this.opponentArchetype=this.isDaiYokozunaChallenge ? 'dai_yokozuna' : Phaser.Utils.Array.GetRandom(Object.keys(SUMO_ARCHETYPES));
-        this.opponentStats=this.isDaiYokozunaChallenge
-          ? {power:120,agility:120,technique:120,endurance:120}
-          : this.isGuestOpponent ? { ...guest.sumoStats } : sumoStatsForRank(this.opponentRankIndex,this.opponentArchetype);
-        this.opponentWinnerName = this.isGuestOpponent ? `${guest.petName} (${guest.username})` : (this.selectedSumoOpponentName || this.generatedOpponentName);
-        if (this.isGuestOpponent) this.cpuWeight = Number(guest.weight) || this.cpuWeight;
-        this.cpuMaxHP=this.opponentStats.endurance * 2;
-        this.cpuLives=this.cpuMaxHP;
-        this.opponentDisplayName=`${this.isDaiYokozunaChallenge?'Dai Yokozuna':sumoRankName(this.opponentRankIndex)} ${this.opponentWinnerName}`;
-        sumoSetVerticalLabel(this.cpuNameLabel, sumoVerticalText(this.opponentWinnerName));
-        sumoSetVerticalLabel(this.cpuCounter, sumoVerticalRank(this.isDaiYokozunaChallenge ? 'Dai Yokozuna' : sumoRankName(this.opponentRankIndex)));
-        this.weightDebug?.setText(`DEBUG WEIGHT — YOU: ${this.playerWeight} | CPU: ${this.cpuWeight}`);
-        this.playerDisplayName=`${sumoRankName(this.playerRankIndex)} ${this.playerWinnerName}`;
-        sumoSetVerticalLabel(this.playerCounter, sumoVerticalRank(sumoRankName(this.playerRankIndex)));
-        sumoSetVerticalLabel(this.cpuCounter, sumoVerticalRank(this.isDaiYokozunaChallenge ? 'Dai Yokozuna' : sumoRankName(this.opponentRankIndex)));
-        this.selectionOverlayObjects?.forEach(o=>o.destroy());
-        this.selectionOverlayObjects=[];
-        this.status.setText(this.isDaiYokozunaChallenge ? `${this.opponentDisplayName} — ALL STATS 120` : this.isGuestOpponent ? `${this.opponentDisplayName} — GUEST PLAYER` : `${this.opponentDisplayName} — ${SUMO_ARCHETYPES[this.opponentArchetype].label}`);
-        const statLine = stats => `PWR ${Math.round(stats.power)}  AGI ${Math.round(stats.agility)}  TEC ${Math.round(stats.technique)}  END ${Math.round(stats.endurance)}`;
-        this.statsHudText?.setText(`YOU  ${statLine(this.playerStats)}     CPU  ${statLine(this.opponentStats)}`);
-        this.moveButtons.forEach(b=>b.setInteractive({useHandCursor:true}));
-        this.refreshLives();
+      if (option.key==='dai_yokozuna') {
+        const today = localCalendarDay();
+        if (String(this.sumoCareer.daiYokozunaChallengeDay || '') === today) {
+          if (!MeguFoodEffects.consumeCredit('dai-yokozuna challenge')) return;
+        } else this.sumoCareer.daiYokozunaChallengeDay = today;
+        save();
+      }
+      this.opponentSelected=true;
+      this.opponentCategory=option.key;
+      this.isDaiYokozunaChallenge = option.key==='dai_yokozuna';
+      this.matchHudObjects?.forEach(object=>object.setVisible(true));
+      const guest = this.guestOpponent;
+      const guestRank = guest ? Number(guest.sumoRankIndex) : -999;
+      const guestTotal = guest ? ['power','agility','technique','endurance'].reduce((sum,key) => sum + (Number(guest.sumoStats?.[key]) || 5), 0) : 0;
+      const targetStats = sumoStatsForRank(option.rankIndex, 'technician');
+      const targetTotal = ['power','agility','technique','endurance'].reduce((sum,key) => sum + (Number(targetStats[key]) || 5), 0);
+      this.isGuestOpponent = !!guest && !this.isDaiYokozunaChallenge
+        && Math.abs(guestRank - option.rankIndex) <= 3
+        && Math.abs(guestTotal - targetTotal) <= 28
+        && Phaser.Math.Between(1, 100) <= 55;
+      this.opponentRankIndex = this.isGuestOpponent ? guestRank : option.rankIndex;
+      this.opponentArchetype=this.isDaiYokozunaChallenge ? 'dai_yokozuna' : Phaser.Utils.Array.GetRandom(Object.keys(SUMO_ARCHETYPES));
+      this.opponentStats=this.isDaiYokozunaChallenge
+        ? {power:120,agility:120,technique:120,endurance:120}
+        : this.isGuestOpponent ? { ...guest.sumoStats } : sumoStatsForRank(this.opponentRankIndex,this.opponentArchetype);
+      this.opponentWinnerName = this.isGuestOpponent ? `${guest.petName} (${guest.username})` : (this.selectedSumoOpponentName || this.generatedOpponentName);
+      if (this.isGuestOpponent) this.cpuWeight = Number(guest.weight) || this.cpuWeight;
+      this.cpuMaxHP=this.opponentStats.endurance * 2;
+      this.cpuLives=this.cpuMaxHP;
+      this.opponentDisplayName=`${this.isDaiYokozunaChallenge?'Dai Yokozuna':sumoRankName(this.opponentRankIndex)} ${this.opponentWinnerName}`;
+      sumoSetVerticalLabel(this.cpuNameLabel, sumoVerticalText(this.opponentWinnerName));
+      sumoSetVerticalLabel(this.cpuCounter, sumoVerticalRank(this.isDaiYokozunaChallenge ? 'Dai Yokozuna' : sumoRankName(this.opponentRankIndex)));
+      this.weightDebug?.setText(`DEBUG WEIGHT — YOU: ${this.playerWeight} | CPU: ${this.cpuWeight}`);
+      this.playerDisplayName=`${sumoRankName(this.playerRankIndex)} ${this.playerWinnerName}`;
+      sumoSetVerticalLabel(this.playerCounter, sumoVerticalRank(sumoRankName(this.playerRankIndex)));
+      sumoSetVerticalLabel(this.cpuCounter, sumoVerticalRank(this.isDaiYokozunaChallenge ? 'Dai Yokozuna' : sumoRankName(this.opponentRankIndex)));
+      this.selectionOverlayObjects?.forEach(o=>o.destroy());
+      this.selectionOverlayObjects=[];
+      this.status.setText(this.isDaiYokozunaChallenge ? `${this.opponentDisplayName} — ALL STATS 120` : this.isGuestOpponent ? `${this.opponentDisplayName} — GUEST PLAYER` : `${this.opponentDisplayName} — ${SUMO_ARCHETYPES[this.opponentArchetype].label}`);
+      const statLine = stats => `PWR ${Math.round(stats.power)}  AGI ${Math.round(stats.agility)}  TEC ${Math.round(stats.technique)}  END ${Math.round(stats.endurance)}`;
+      this.statsHudText?.setText(`YOU  ${statLine(this.playerStats)}     CPU  ${statLine(this.opponentStats)}`);
+      this.moveButtons.forEach(b=>b.setInteractive({useHandCursor:true}));
+      this.refreshLives();
     });
     this.selectionOverlayObjects = this.objects.slice(selectionStartIndex);
   }

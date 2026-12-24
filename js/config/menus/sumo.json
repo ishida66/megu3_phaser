@@ -54,10 +54,10 @@
       "height": 250
     },
     "dai_yokozuna_card": {
-      "x": 494.0,
-      "y": 274.0,
-      "width": 132,
-      "height": 112
+      "x": 471,
+      "y": 228,
+      "width": 139,
+      "height": 134
     },
     "promotion_card": {
       "x": 185.0,
@@ -78,22 +78,22 @@
       "height": 38
     },
     "opponent_ambitious": {
-      "x": 14,
-      "y": 274,
-      "width": 132,
-      "height": 112
+      "x": 30,
+      "y": 228,
+      "width": 139,
+      "height": 134
     },
     "opponent_even": {
-      "x": 174,
-      "y": 274,
-      "width": 132,
-      "height": 112
+      "x": 177,
+      "y": 228,
+      "width": 138,
+      "height": 134
     },
     "opponent_favorable": {
-      "x": 334,
-      "y": 274,
-      "width": 132,
-      "height": 112
+      "x": 324,
+      "y": 228,
+      "width": 138,
+      "height": 134
     }
   }
 }

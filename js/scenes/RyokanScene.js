@@ -1,4 +1,7 @@
 /* Persistent Ryokan state is independent of the home layout. */
+// Separate code-side volume multiplier for SE_onsen.wav (0.0 to 1.0).
+// Final volume = main.sfxVolume * ONSEN_AMBIENT_VOLUME.
+const ONSEN_AMBIENT_VOLUME = 0.8;
 const MeguRyokan = {
   state() {
     const a=GAME_ATTRIBUTES;
@@ -105,8 +108,34 @@ class RyokanScene extends Phaser.Scene {
   init(data){this.main=this.scene.get('default');this.visitor=data.visitor||null;this.book=null;this.page=['onsen',...this.roomList().map(o=>o.key)].includes(data.screen)?data.screen:'lobby';this.selected=null;this.offset=0;this.objects=[];this.renderer=null;this.generation=0;this.transitioning=false;this.waterOpacity=.8;this.submersionDepth=60;this.waterlineLayers=[];this.onsenGuest=null;this.onsenGuestEncounter=null;}
   roomList(){return this.visitor?MeguRyokan.rooms(this.main).filter(o=>Number(o.unlocked)===1||this.visitor.purchasedRooms.includes(o.id)):MeguRyokan.unlocked(this.main);}
   roomLayout(){return this.visitor?(this.visitor.layouts[this.page]||[]):MeguRyokan.layout(this.page);}
-  preload(){if(!this.textures.exists('menu-hotel-room'))this.load.image('menu-hotel-room','assets/menus/menu_hotel_room@2x.png');for(const o of MeguRyokan.rooms(this.main)){const key='ryokan-'+o.key;if(!this.textures.exists(key))this.load.image(key,`assets/background/ID${o.background_id}@2x.png`);}if(!this.textures.exists('daycare-enrollment-button'))this.load.image('daycare-enrollment-button','assets/menus/buttons/btn_yes@2x.png');for(const [key,path] of Object.entries({onsen:'assets/ryokan/rotenburo_temporary@2x.png',water:'assets/ryokan/rotenburo_water@2x.png',close:'assets/menus/buttons/btn_close@2x.png',arrow:'assets/menus/buttons/btn_arrow_up.png'}))if(!this.textures.exists('ryokan-'+key))this.load.image('ryokan-'+key,path);}
-  create(){this.cameras.main.setViewport(0,0,640,950).setBounds(0,0,640,950).setBackgroundColor('rgba(0,0,0,0)');this.events.once('shutdown',()=>{this.closeRoomMusicMenu();this.closeExtensionMenu();MeguFurnitureRenderer.destroy(this.furnitureContext);this.furnitureContext=null;this.closeMedicineConfirmation();this.clearWaterline();this.onsenGuest?.destroy();this.onsenGuest=null;this.renderer?.destroy();this.renderer=null;});this.input.on('pointerdown',this.onRoomMusicPointer,this);this.events.once('shutdown',()=>this.input.off('pointerdown',this.onRoomMusicPointer,this));this.beginOnsenEncounter();this.draw();
+  preload(){
+    if(!this.textures.exists('menu-hotel-room'))this.load.image('menu-hotel-room','assets/menus/menu_hotel_room@2x.png');
+    for(const o of MeguRyokan.rooms(this.main)){
+      if(!(o.background_id>0))continue;
+      const key='ryokan-'+o.key;if(!this.textures.exists(key))
+        this.load.image(key,`assets/background/ID${o.background_id}@2x.png`);
+    }
+    if(!this.textures.exists('daycare-enrollment-button'))
+      this.load.image('daycare-enrollment-button','assets/menus/buttons/btn_yes@2x.png');
+    for(const [key,path] of Object.entries(
+      {
+        onsen:'assets/ryokan/rotenburo_temporary@2x.png',
+        water:'assets/ryokan/rotenburo_water@2x.png',
+        close:'assets/menus/buttons/btn_close@2x.png',
+        arrow:'assets/menus/buttons/btn_arrow_up.png'
+      }
+    )
+  )
+  if(!this.textures.exists('ryokan-'+key))
+    this.load.image('ryokan-'+key,path);
+  if(!this.cache.audio.exists('onsen-ambient-sfx'))
+    this.load.audio('onsen-ambient-sfx','assets/sound/sfx/SE_onsen.wav');
+  }
+  create(){
+    this.cameras.main.setViewport(0,0,640,950).setBounds(0,0,640,950).setBackgroundColor('rgba(0,0,0,0)');
+    this.events.once('shutdown',()=>{this.stopOnsenAmbient();this.closeRoomMusicMenu();this.closeExtensionMenu();MeguFurnitureRenderer.destroy(this.furnitureContext);this.furnitureContext=null;this.closeMedicineConfirmation();this.clearWaterline();this.onsenGuest?.destroy();this.onsenGuest=null;this.renderer?.destroy();this.renderer=null;});
+    this.beginOnsenEncounter();
+    this.draw();
     this.main.ryokanFadeOverlay?.destroy();this.main.ryokanFadeOverlay=null;
     this.transitioning=true;this.input.enabled=false;
     MeguRyokanFade.in(this,()=>{this.transitioning=false;this.input.enabled=true;});
@@ -364,9 +393,43 @@ class RyokanScene extends Phaser.Scene {
     persistGameAttributes();this.draw();
   }
   createUiResourceScope(){return Main.prototype.createUiResourceScope.call(this);}
+  isOnsenPage(){
+    if(this.page==='onsen')return true;
+    const room=this.roomList().find(o=>o.key===this.page);
+    return !!(room&&(room.onsen===true||Number(room.onsen)===1||Number(room.has_onsen)===1||/onsen|hot\s*spring/i.test(String(room.name||''))));
+  }
+  stopOnsenAmbient(){
+    const sound=this.onsenAmbientSound;
+    if(sound){
+      try{if(sound.isPlaying)sound.stop();}catch(e){}
+      try{sound.destroy();}catch(e){}
+    }
+    if(this.main?.onsenAmbientSound===sound)this.main.onsenAmbientSound=null;
+    this.onsenAmbientSound=null;
+  }
+  syncOnsenAmbient(){
+    if(!this.isOnsenPage()){
+      this.stopOnsenAmbient();
+      return;
+    }
+    if(!this.cache.audio.exists('onsen-ambient-sfx'))return;
+    const sfx=Number.isFinite(Number(this.main?.sfxVolume))?Number(this.main.sfxVolume):0.7;
+    this.main.onsenAmbientVolumeScale=ONSEN_AMBIENT_VOLUME;
+    const volume=Phaser.Math.Clamp(sfx*ONSEN_AMBIENT_VOLUME,0,1);
+    if(!this.onsenAmbientSound){
+      this.onsenAmbientSound=this.sound.add('onsen-ambient-sfx',{loop:true,volume});
+      this.main.onsenAmbientSound=this.onsenAmbientSound;
+    }else{
+      this.onsenAmbientSound.setVolume(volume);
+    }
+    if(!this.onsenAmbientSound.isPlaying){
+      try{this.onsenAmbientSound.play({loop:true,volume});}catch(e){console.warn('[Ryokan] Onsen SFX failed:',e);}
+    }
+  }
   syncRoomMusic(){
     const id=this.page==='onsen'?null:this.main.getConfiguredHouseBgmTrackId(this.roomLayout());
     this.main.playJukeboxTrack(id,{fallbackFile:'sparrowtune_hot_spring_city',keepPlaying:true}).catch(error=>console.warn('[MEGU] Ryokan music failed:',error));
+    this.syncOnsenAmbient();
   }
   placeRoomJukebox(){
     if(this.page==='onsen'||this.transitioning||this.roomMusicMenu||this.extensionMenu||this.medicineConfirmationObjects)return;
@@ -454,6 +517,7 @@ class RyokanScene extends Phaser.Scene {
     if(this.book||this.transitioning||this.roomMusicMenu)return;
     this.transitioning=true;this.input.enabled=false;
     MeguRyokanFade.out(this,()=>{
+      this.stopOnsenAmbient();
       const main=this.main;
       main.ryokanActive=false;main.input.enabled=false;
       main.playJukeboxTrack(main.getConfiguredHouseBgmTrackId()).catch(error=>console.warn('[MEGU] Home music restore failed:',error));

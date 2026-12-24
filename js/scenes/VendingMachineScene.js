@@ -1,7 +1,7 @@
 /* Vending machine: random food-catalog items selected by a separate ID list. */
 const MeguVending = {
   catalogKey: 'vending-drink-description',
-  catalogPath: 'assets/vending_machine/drink_description.json',
+  catalogPath: 'assets/vending_machine/items_description.json',
   price: 10000,
 
   normalizeId(value) {
@@ -11,10 +11,12 @@ const MeguVending = {
     return Number.isSafeInteger(n) && n >= 0 ? String(n) : null;
   },
 
-  available(scene) {
+available(scene) {
     const raw = scene.cache.json.get(this.catalogKey);
     const root = raw?.application ?? raw;
-    const rows = Array.isArray(root) ? root : root?.drink;
+    const rows = Array.isArray(root)
+      ? root
+      : (root?.goods || root?.drinks || root?.items || root?.food);
     if (!Array.isArray(rows)) return [];
     const main = scene.main;
     const foodById = new Map((main.foodDefs || []).map(food => [this.normalizeId(food.id), food]));
@@ -25,8 +27,11 @@ const MeguVending = {
       if (id === null || seen.has(id)) continue;
       seen.add(id);
       const food = foodById.get(id);
-      // Require a real food catalog entry, not just an orphaned atlas frame.
-      if (!food || !main.foodDescriptionById?.has(id)) continue;
+      const hasDesc = !!(
+        main.foodDescriptionById?.has(id) ||
+        main.foodDescriptionById?.has(Number(id))
+      );
+      if (!food || !hasDesc) continue;
       items.push(food);
     }
     return items;
@@ -75,6 +80,7 @@ class VendingMachineScene extends Phaser.Scene {
     }
     if (!this.textures.exists('vending-machine-background')) this.load.image('vending-machine-background', 'assets/vending_machine/jihanki@2x.png');
     if (!this.textures.exists('vending-machine-close')) this.load.image('vending-machine-close', 'assets/menus/buttons/btn_close@2x.png');
+    if (!this.cache.audio.exists('vending-machine-sfx')) this.load.audio('vending-machine-sfx', 'assets/sound/sfx/SE_jihanki.wav');      
   }
   create() {
     this.cameras.main.setViewport(0, 0, 640, 950).setBounds(0, 0, 640, 950).setBackgroundColor('rgba(0,0,0,0)');
@@ -116,7 +122,7 @@ class VendingMachineScene extends Phaser.Scene {
     if (this.notice?.active) this.notice.destroy(true);
     const card = this.main.createMeguMessageCard.call(this, message, true).setDepth(100);
     this.notice = card;
-    this.time.delayedCall(3000, () => {
+    this.time.delayedCall(1500, () => {
       if (card.active) card.destroy(true);
       if (this.notice === card) this.notice = null;
     });
@@ -148,30 +154,30 @@ class VendingMachineScene extends Phaser.Scene {
   openShop() {
     if (this.busy()) return;
     if (!MeguVending.available(this).length) {
-      this.showNotice('No drinks available.');
+      this.showNotice('No goods available.');
       return;
     }
     if (this.balance() < MeguVending.price) {
-      this.showNotice('Not enough gold. A drink costs 10,000 G.');
+      this.showNotice('Not enough gold. An item costs 10,000 G.');
       return;
     }
     if (this.notice?.active) this.notice.destroy(true);
     this.notice = null;
     Main.prototype.openMedicineConfirmation.call(this, null, {
-      message: 'Buy a random drink for 10,000 G?',
+      message: 'Buy a random item for 10,000 G?',
       description: `Holds: ${this.balance().toLocaleString('en-US')} G`,
-      onConfirm: () => this.purchaseDrink()
+      onConfirm: () => this.purchase()
     });
   }
-  purchaseDrink() {
+purchase() {
     if (this.busy()) return;
     if (this.balance() < MeguVending.price) {
       this.showNotice('Not enough gold.');
       return;
     }
-    const drink = MeguVending.draw(MeguVending.available(this));
-    if (!drink) {
-      this.showNotice('No drinks available.');
+    const goods = MeguVending.draw(MeguVending.available(this));
+    if (!goods) {
+      this.showNotice('No item available.');
       return;
     }
     this.purchasing = true;
@@ -179,21 +185,31 @@ class VendingMachineScene extends Phaser.Scene {
       // The same stacked-inventory helper as food/furniture persists both the
       // inventory and the already deducted gold in one save.
       GAME_ATTRIBUTES.gold = this.balance() - MeguVending.price;
-      const held = this.main.addFoodToInventory(drink.id, 1, 'store');
+      const held = this.main.addFoodToInventory(goods.id, 1, 'store');
       this.main.updateGoldHud?.();
-      if (this.cache.audio.exists('gold-sfx')) {
-        try { this.sound.play('gold-sfx', { volume: Number(this.sfxVolume ?? 0.7) }); } catch (e) {}
+      if (this.cache.audio.exists('vending-machine-sfx')) {
+        try { this.sound.play('vending-machine-sfx', { volume: Number(this.sfxVolume ?? 0.7) }); } catch (e) {}
       }
-      const name = drink.name || `Food ${drink.id}`;
-      // Use exactly the same food reward renderer and food atlas as other
-      // purchases. Special effects remain data-only for now.
-      Main.prototype.showLevelUpRewardSequence.call(this, [{
-        type: 'food', item: drink,
-        message: `Received ${name}!\nHold: ${held}`,
-        confirmOk: true, appearSfx: 'house-changed-sfx'
-      }]);
-    } finally {
+      const name = goods.name || `Food ${goods.id}`;
+      // Wait 3 seconds after the vending machine sound, then show the reward
+      // box and play the existing reward/gold sounds.
+      this.time.delayedCall(1500, () => {
+        this.purchasing = false;
+        if (this.cache.audio.exists('gold-sfx')) {
+          try { this.sound.play('gold-sfx', { volume: Number(this.sfxVolume ?? 0.7) }); } catch (e) {}
+        }
+        if (!this.scene || !this.scene.isActive()) return;
+        // Use exactly the same food reward renderer and food atlas as other
+        // purchases. Special effects remain data-only for now.
+        Main.prototype.showLevelUpRewardSequence.call(this, [{
+          type: 'food', item: goods,
+          message: `Received ${name}!\nHold: ${held}`,
+          confirmOk: true, appearSfx: 'house-changed-sfx'
+        }]);
+      });
+    } catch (e) {
       this.purchasing = false;
+      throw e;
     }
   }
   fitTextToBounds(...args) { return this.main.fitTextToBounds(...args); }

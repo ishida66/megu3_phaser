@@ -1,5 +1,7 @@
 /* ===== Merged from MeguAudio.js ===== */
 /* Audio preferences, sound instances, and volume controls for Main. */
+
+
 Object.assign(Main.prototype, {
   initializeAudio() {
       this.settingsVolumeMarkers = null;
@@ -125,6 +127,10 @@ Object.assign(Main.prototype, {
         if (this.happySound3) this.happySound3.setVolume(this.sfxVolume);
         if (this.characterCompleteSound) this.characterCompleteSound.setVolume(this.sfxVolume);
         if (this.houseChangedSound) this.houseChangedSound.setVolume(this.sfxVolume);
+        if (this.onsenAmbientSound && this.onsenAmbientSound.setVolume) {
+          const onsenScale = Number.isFinite(this.onsenAmbientVolumeScale) ? this.onsenAmbientVolumeScale : 0.6;
+          this.onsenAmbientSound.setVolume(Phaser.Math.Clamp(this.sfxVolume * onsenScale, 0, 1));
+        }
         const left = 313, right = 361, x = left + (right - left) * this.sfxVolume;
         this.sfxKnob.setPosition(x, 40);
         this.sfxFill.setSize(Math.max(0, x - left), 8);
