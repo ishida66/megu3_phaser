@@ -75,8 +75,8 @@ Object.assign(Main.prototype, {
         let locked = false;
         const rows = [104, 250].map((top, index) => {
           const count = index === 0 ? regularCount : goldenCount;
-          add(this.add.text(x + 166, y + top + 44, `Holds ${count} tickets`, {
-            fontFamily: 'Arial, sans-serif', fontSize: '18px', color: '#000000', align: 'left'
+          add(this.add.text(x + 168, y + top + 110, `Holds ${count} tickets`, {
+            fontFamily: 'Arial, sans-serif', fontSize: '14px', color: '#000000', align: 'left'
           }).setOrigin(0, .5), 43);
           const hit = add(this.add.rectangle(x + 303.5, y + top + 69.5, 531, 139, 0xffd34f, .001)
             .setInteractive({ useHandCursor: true }), 44);
