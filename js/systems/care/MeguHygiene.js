@@ -71,13 +71,28 @@ Object.assign(Main.prototype, {
   trackBathMovement(pointer) {
     if (!this.bathMode || !pointer) return;
     if (this.cleanMode) {
-      if (this.cleanBroomSprite && this.cleanBroomSprite.active) this.cleanBroomSprite.setPosition(pointer.x + 12, pointer.y + 10);
-      // Cleaning is a deliberate press-and-swipe gesture (mouse or touch), not hover.
-      if (pointer.isDown && this.bathPointerDown && pointer.y >= 440 && pointer.y < 640) {
-        this.removeRoomDirtAt(pointer.x, pointer.y);
+      if (this.cleanBroomSprite && this.cleanBroomSprite.active) {
+        this.cleanBroomSprite.setPosition(pointer.x + 12, pointer.y + 10);
       }
+      if (!pointer.isDown) {
+        this.bathLastPointer = null;
+        return;
+      }
+      const prev = this.bathLastPointer || { x: pointer.x, y: pointer.y };
+      const dist = Math.hypot(pointer.x - prev.x, pointer.y - prev.y);
+      const steps = Math.max(1, Math.ceil(dist / 16));
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const sx = prev.x + (pointer.x - prev.x) * t;
+        const sy = prev.y + (pointer.y - prev.y) * t;
+        if (sy >= 440 && sy < 640) {
+          this.removeRoomDirtAt(sx, sy);
+        }
+      }
+      this.bathLastPointer = { x: pointer.x, y: pointer.y, time: this.time.now };
       return;
     }
+
     if (!pointer.isDown) { this.bathLastPointer = null; return; }
     if (!this.isPetHit(pointer)) { this.bathLastPointer = null; return; }
     const now = this.time.now;

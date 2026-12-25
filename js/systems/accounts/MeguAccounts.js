@@ -48,6 +48,57 @@ async function changeMeguAccountRole(username, role) {
   if (error) throw error;
   return data;
 }
+async function resetMeguAccountPassword(username, newPassword) {
+  if (!meguHasRole('admin')) throw new Error('Admin permission required.');
+  const cleanUsername = String(username || '').trim();
+  const cleanPassword = String(newPassword || '');
+  if (!/^[A-Za-z0-9_]{3,24}$/.test(cleanUsername)) {
+    throw new Error('Enter a valid username.');
+  }
+  if (cleanPassword.length < 6) {
+    throw new Error('Password must be at least 6 characters.');
+  }
+  const { data, error } = await meguSupabase.functions.invoke('admin-reset-password', {
+    body: {
+      target_username: cleanUsername,
+      new_password: cleanPassword
+    }
+  });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+async function openMeguAdminManager() {
+  if (!meguHasRole('admin')) return;
+  try {
+    const users = await listMeguAdminAccounts();
+    const summary = users.map(user => `${user.username || '(unnamed)'} — ${user.role}`).join('\n');
+    const username = window.prompt(`MEGU accounts\n\n${summary || 'No accounts found.'}\n\nEnter the username to manage:`);
+    if (!username) return;
+    const action = window.prompt(`Account: ${username.trim()}\n\nEnter action:\nrole — change permission\npassword — reset password`);
+    if (!action) return;
+    const cleanAction = action.trim().toLowerCase();
+    if (cleanAction === 'role') {
+      const role = window.prompt('Enter role: player, tester, or admin');
+      if (!role) return;
+      await changeMeguAccountRole(username, role);
+      window.alert(`Updated ${username.trim()} to ${role.toLowerCase()}.`);
+    } else if (cleanAction === 'password') {
+      const newPassword = window.prompt(`Enter new password for ${username.trim()} (at least 6 characters):`);
+      if (!newPassword) return;
+      if (newPassword.length < 6) throw new Error('Password must be at least 6 characters.');
+      if (!window.confirm(`Reset password for ${username.trim()}?`)) return;
+      await resetMeguAccountPassword(username, newPassword);
+      window.alert(`Password reset for ${username.trim()}.`);
+    } else {
+      window.alert('Unknown action. Enter "role" or "password".');
+    }
+  } catch (error) {
+    console.error('[MEGU] Admin account update failed:', error);
+    window.alert(`Could not update account: ${error.message || error}`);
+  }
+}
 async function openMeguAdminManager() {
   if (!meguHasRole('admin')) return;
   try {
