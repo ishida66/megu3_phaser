@@ -58,14 +58,11 @@ async function resetMeguAccountPassword(username, newPassword) {
   if (cleanPassword.length < 6) {
     throw new Error('Password must be at least 6 characters.');
   }
-  const { data, error } = await meguSupabase.functions.invoke('admin-reset-password', {
-    body: {
-      target_username: cleanUsername,
-      new_password: cleanPassword
-    }
+  const { data, error } = await meguSupabase.rpc('admin_reset_megu_user_password', {
+    target_username: cleanUsername,
+    new_password: cleanPassword
   });
   if (error) throw error;
-  if (data?.error) throw new Error(data.error);
   return data;
 }
 
