@@ -99,22 +99,6 @@ async function openMeguAdminManager() {
     window.alert(`Could not update account: ${error.message || error}`);
   }
 }
-async function openMeguAdminManager() {
-  if (!meguHasRole('admin')) return;
-  try {
-    const users = await listMeguAdminAccounts();
-    const summary = users.map(user => `${user.username || '(unnamed)'} — ${user.role}`).join('\n');
-    const username = window.prompt(`MEGU accounts\n\n${summary || 'No accounts found.'}\n\nEnter the username to change:`);
-    if (!username) return;
-    const role = window.prompt('Enter role: player, tester, or admin');
-    if (!role) return;
-    await changeMeguAccountRole(username, role);
-    window.alert(`Updated ${username.trim()} to ${role.toLowerCase()}.`);
-  } catch (error) {
-    console.error('[MEGU] Admin account update failed:', error);
-    window.alert(`Could not update account: ${error.message || error}`);
-  }
-}
 
 function setMeguAuthMessage(message, isError = true) {
   const el = document.getElementById('megu-auth-message');
