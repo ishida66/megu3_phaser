@@ -1,0 +1,11 @@
+{
+  "description": "Coordinates in game canvas pixels for menu_settings_credits (assets/menus/menu_settings_credits@2x.png, 640x840); x/y are top-left for hotspots.",
+  "buttons": {
+    "close": {
+      "x": 474,
+      "y": 690,
+      "width": 98,
+      "height": 74
+    }
+  }
+}

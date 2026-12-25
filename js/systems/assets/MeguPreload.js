@@ -22,7 +22,7 @@ Object.assign(Main.prototype, {
       console.error(`[MEGU Asset Error] Failed to load asset: ${expectedPath} (key: ${file.key}).`,
         'Loader source:', file.src || '(not reported)', 'File type:', file.type || '(unknown)');
     });
-    ['care','care_furniture','outing','store','megu','megu_potions','options','charging_room','gym','footer','food_picker','evolution_picker','furniture_picker','accessory_picker','accessory_editor','friend_invite','friend_visit','message_board','friend_visit_room','walk','adventure','take_photo','level_reward'].forEach(name => this.load.json('megu-menu-' + name, 'js/config/menus/' + name + '.json'));
+    ['care','care_furniture','outing','store','megu','megu_potions','options','settings_credits','charging_room','gym','footer','food_picker','evolution_picker','furniture_picker','accessory_picker','accessory_editor','friend_invite','friend_visit','message_board','friend_visit_room','walk','adventure','take_photo','level_reward'].forEach(name => this.load.json('megu-menu-' + name, 'js/config/menus/' + name + '.json'));
     this.load.json('login-bonus', 'assets/json/login_bonus.json');
     this.load.image('login-bonus-bg', 'assets/menus/bg_message_big@2x.png');
     this.load.json('background-description', ART.backgroundDescription);
@@ -165,6 +165,7 @@ Object.assign(Main.prototype, {
     this.load.image('menu-care-furniture', 'assets/menus/menu_care_furniture@2x.png');
     this.load.image('menu-outing', ART.menuOuting);
     this.load.image('menu-options', ART.menuOptions);
+    this.load.image('menu-settings-credits', 'assets/menus/menu_settings_credits@2x.png');
     this.load.image('menu-megu', ART.menuMegu);
     this.load.image('menu-megu-potions', 'assets/menus/menu_megu_potions@2x.png');
     this.load.image('menu-store', ART.menuStore);

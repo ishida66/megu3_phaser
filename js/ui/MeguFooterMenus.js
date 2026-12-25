@@ -4,13 +4,14 @@ openFooterMenu(kind, options = {}) {
       // Bottom-bar menus are unavailable in Friend Visit; RETURN HOME is the
       // only room control besides petting the player's MEGU.
       if (this.visitingHouse || this.friendHouseTransition) return;
-      if (MeguRyokan.enrolled() && !['store','options'].includes(kind)) return;
-      if (GAME_ATTRIBUTES.inDaycare === true && !['care','store','options'].includes(kind)) return;
+      if (MeguRyokan.enrolled() && !['store','options','settings_credits'].includes(kind)) return;
+      if (GAME_ATTRIBUTES.inDaycare === true && !['care','store','options','settings_credits'].includes(kind)) return;
       if (!options.skipPrepare && !this.prepareForExternalInteraction(true)) return;
       const menuConfig = {
         care: { key: 'menu-care', label: 'Care menu' },
         care_furniture: { key: 'menu-care-furniture', label: 'House design menu' },
         options: { key: 'menu-options', label: 'Settings menu' },
+        settings_credits: { key: 'menu-settings-credits', label: 'Credits menu' },
         outing: { key: 'menu-outing', label: '' },
         megu: { key: 'menu-megu', label: '' },
         megu_potions: { key: 'menu-megu-potions', label: 'Potions menu' },
@@ -23,10 +24,11 @@ openFooterMenu(kind, options = {}) {
       const isCareFurnitureMenu = kind === 'care_furniture';
       const isOutingMenu = kind === 'outing';
       const isOptionsMenu = kind === 'options';
+      const isSettingsCreditsMenu = kind === 'settings_credits';
       const isMeguMenu = kind === 'megu';
       const isMeguPotionsMenu = kind === 'megu_potions';
       const isStoreMenu = kind === 'store';
-      const isArtworkMenu = isCareMenu || isCareFurnitureMenu || isOutingMenu || isMeguMenu || isMeguPotionsMenu || isStoreMenu || isOptionsMenu;
+      const isArtworkMenu = isCareMenu || isCareFurnitureMenu || isOutingMenu || isMeguMenu || isMeguPotionsMenu || isStoreMenu || isOptionsMenu || isSettingsCreditsMenu;
       const menuCanvasHeight = isArtworkMenu ? CANVAS_H : H;
       const menuCenterY = menuCanvasHeight / 2;
       const launchMegu = () => { const def=this.characterDefs && (this.characterDefs[getCharacterIndex(this.characterDefs)] || this.characterDefs[0]); if(!def)return def; const paths=meguAssetPaths(def.id,GAME_ATTRIBUTES.shiny===true); return {...def,logicalId:def.id,id:paths.key,image:paths.image,json:paths.json,textureKey:paths.key}; };
@@ -81,7 +83,7 @@ openFooterMenu(kind, options = {}) {
         }
         // Edit retains click-to-close. Care, Outing, MEGU, Store and Settings stay
         // open unless one of their explicitly defined controls is clicked.
-        if (!isCareMenu && !isCareFurnitureMenu && !isOptionsMenu && kind !== 'outing' && !isMeguMenu && !isMeguPotionsMenu && !isStoreMenu) {
+        if (!isCareMenu && !isCareFurnitureMenu && !isOptionsMenu && !isSettingsCreditsMenu && kind !== 'outing' && !isMeguMenu && !isMeguPotionsMenu && !isStoreMenu) {
           menuImage.setInteractive({ useHandCursor: true });
           menuImage.on('pointerdown', () => this.closeFooterMenu());
         }
@@ -91,11 +93,11 @@ openFooterMenu(kind, options = {}) {
         // close only through their explicit controls, even if the PNG is missing.
         const panel = this.add.rectangle(W / 2, menuCenterY, 320, 220, 0x24304f, 1)
           .setStrokeStyle(3, 0xffd34f).setDepth(31);
-        if (!isCareMenu && !isCareFurnitureMenu && !isOptionsMenu && !isMeguMenu && !isMeguPotionsMenu && !isStoreMenu) {
+      if (!isCareMenu && !isCareFurnitureMenu && !isOptionsMenu && !isSettingsCreditsMenu && !isMeguMenu && !isMeguPotionsMenu && !isStoreMenu) {
           panel.setInteractive({ useHandCursor: true });
           panel.on('pointerdown', () => this.closeFooterMenu());
         }
-        const fallbackHint = isCareMenu || isCareFurnitureMenu || isOptionsMenu || isMeguMenu || isMeguPotionsMenu || isStoreMenu ? '' : '\nClick to return';
+        const fallbackHint = isCareMenu || isCareFurnitureMenu || isOptionsMenu || isSettingsCreditsMenu || isMeguMenu || isMeguPotionsMenu || isStoreMenu ? '' : '\nClick to return';
         const fallbackText = kind === 'outing' ? fallbackHint.trim() : `${menuConfig.label}${fallbackHint}`;
         const title = this.add.text(W / 2, menuCenterY, fallbackText, {
           fontFamily: 'sans-serif', fontSize: '22px', color: '#ffffff', align: 'center',
@@ -531,7 +533,47 @@ openFooterMenu(kind, options = {}) {
         }, 'GAME CREDITS');
         addSettingsHotspot(474, 690, 98, 74, () => this.closeFooterMenu(), 'SETTINGS QUIT');
       }
-      
+if (isSettingsCreditsMenu) {
+        const creditLinks = [
+          { x: 164, y: 207, width: 260, height: 24, url: 'https://pocket-se.info/archives/1223/' },
+          { x: 184, y: 233, width: 248, height: 24, url: 'https://musmus.main.jp/english.html' },
+          { x: 118, y: 259, width: 298, height: 24, url: 'https://opentracks.com/en/creator/detail/432' },
+          { x: 170, y: 285, width: 298, height: 24, url: 'https://opentracks.com/en/creator/detail/269' },
+          { x: 178, y: 312, width: 350, height: 24, url: 'https://pixabay.com/users/gregorquendel-19912121/' },
+          { x: 146, y: 338, width: 346, height: 24, url: 'https://pixabay.com/music/rock-surf-rock-347666/' },
+          { x: 164, y: 364, width: 328, height: 24, url: 'https://pixabay.com/users/geoffharvey-9096471/' },
+          { x: 196, y: 391, width: 364, height: 24, url: 'https://pixabay.com/users/goldensoundlabs-31886162/' },
+          { x: 196, y: 417, width: 298, height: 24, url: 'https://opentracks.com/en/creator/detail/130' },
+          { x: 144, y: 443, width: 174, height: 24, url: 'https://vsq.co.jp/plus/' },
+          { x: 170, y: 470, width: 158, height: 24, url: 'https://taira-komori.net' },
+          { x: 128, y: 496, width: 134, height: 24, url: 'https://on-jin.com' }
+        ];
+        creditLinks.forEach(link => {
+          const zone = this.add.zone(link.x + link.width / 2, link.y + link.height / 2, link.width, link.height)
+            .setScrollFactor(0).setDepth(34).setInteractive({ useHandCursor: true });
+          zone.on('pointerdown', (pointer, localX, localY, event) => {
+            if (event && event.stopPropagation) event.stopPropagation();
+            if (this.activeFooterMenu !== 'settings_credits') return;
+            window.open(link.url, '_blank', 'noopener,noreferrer');
+          });
+          objects.push(zone);
+        });
+
+        const quitCfg = MeguMenuLayouts.button(this, 'settings_credits', 'close', { x: 474, y: 690, width: 98, height: 74 });
+        const quitX = quitCfg.hitboxX ?? quitCfg.x;
+        const quitY = quitCfg.hitboxY ?? quitCfg.y;
+        const quitW = quitCfg.hitboxWidth ?? quitCfg.width;
+        const quitH = quitCfg.hitboxHeight ?? quitCfg.height;
+        const quit = this.add.zone(quitX + quitW / 2, quitY + quitH / 2, quitW, quitH)
+          .setScrollFactor(0).setDepth(35).setInteractive({ useHandCursor: true });
+        quit.on('pointerdown', (pointer, localX, localY, event) => {
+          if (event && event.stopPropagation) event.stopPropagation();
+          if (this.activeFooterMenu !== 'settings_credits') return;
+          // Back button returns to Settings (swap to this.closeFooterMenu() to exit straight home).
+          this.openFooterMenu('options', { skipPrepare: true });
+        });
+        objects.push(quit);
+      }
     },
 initializeHomeNavigationControls() {
       // Sumo stat training is available in the dedicated Gym mode.
@@ -588,6 +630,11 @@ openMeguPotionsMenu() {
       // disables and destroys all MEGU hitboxes before creating Potions.
       this.openFooterMenu('megu_potions', { skipPrepare: true });
     },
+  openGameCredits() {
+    // Switching from Settings reuses beginFooterMenu() -> closeFooterMenu(),
+    // disabling and destroying Settings hitboxes while Credits is open.
+    this.openFooterMenu('settings_credits', { skipPrepare: true });
+  },
 addCareMenuHotspot(objects, x, y, width, height, action, expectedMenu = 'care') {
       // Care controls are fixed to the canvas, not the scrolling world. Keep
       // their hit areas in screen space and above the artwork/shade so clicks
