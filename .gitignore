@@ -2,3 +2,11 @@
 *.pem
 *.psd
 *.zip
+dist-offline/
+offline-app/node_modules/
+offline-app/dist/
+offline-app/android/
+offline-app/ios/
+offline-app/build/
+offline-app/Payload/
+offline-app/*.ipa

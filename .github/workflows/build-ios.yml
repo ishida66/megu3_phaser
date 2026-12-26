@@ -1,0 +1,65 @@
+name: Build Offline iOS (.ipa)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Download Phaser 3.80.1 if missing
+        run: |
+          if [ ! -f vendor/phaser.min.js ]; then
+            mkdir -p vendor
+            curl -L "https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js" -o vendor/phaser.min.js
+          fi
+
+      - name: Build dist-offline bundle
+        run: python3 tools/build_offline.py
+
+      - name: Install Capacitor dependencies
+        working-directory: offline-app
+        run: npm install
+
+      - name: Generate and sync iOS project
+        working-directory: offline-app
+        run: |
+          if [ ! -d ios ]; then npx cap add ios; fi
+          npx cap sync ios
+
+      - name: Build unsigned iOS app
+        working-directory: offline-app
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package unsigned IPA
+        working-directory: offline-app
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/App.app Payload/App.app
+          zip -r MeguOffline-unsigned.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MeguOffline-unsigned-ipa
+          path: offline-app/MeguOffline-unsigned.ipa

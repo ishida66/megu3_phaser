@@ -281,12 +281,16 @@ Object.assign(Main.prototype, {
     const needPunchSound = !this.cache.audio.exists('sumo-sfx-beat');
     const needTreadmill = !this.textures.exists('megu-gym-treadmill');
     const needTrampoline = !this.textures.exists('megu-gym-trampoline');
+    const needTreadmillSfx = !this.cache.audio.exists('treadmill-sfx');
+    const needBarbellDropSfx = !this.cache.audio.exists('barbell-drop-sfx');
     if (needBalance) this.load.image('megu-balance-ball', 'assets/gym/balance_ball@2x.png');
     if (needPunch) this.load.image('megu-gym-punching-bag', 'assets/gym/punching_bag@2x.png');
     if (needPunchSound) this.load.audio('sumo-sfx-beat', 'assets/sound/sfx/SE_beat.wav');
     if (needTreadmill) this.load.image('megu-gym-treadmill', 'assets/gym/treadmill@2x.png');
     if (needTrampoline) this.load.image('megu-gym-trampoline', 'assets/gym/trampouline@2x.png');
-    if (needGymBgm || needBalance || needPunch || needPunchSound || needTreadmill || needTrampoline || needGymCompleteSfx) {
+    if (needTreadmillSfx) this.load.audio('treadmill-sfx', 'assets/sound/sfx/SE_treadmill.wav');
+    if (needBarbellDropSfx) this.load.audio('barbell-drop-sfx', 'assets/sound/sfx/SE_weight_drop.wav');
+    if (needGymBgm || needBalance || needPunch || needPunchSound || needTreadmill || needTrampoline || needGymCompleteSfx || needTreadmillSfx || needBarbellDropSfx) {
       this.load.once('complete', enterGym);
       this.load.start();
     } else enterGym();

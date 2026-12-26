@@ -35,6 +35,20 @@ Object.assign(Main.prototype, {
     if (!routine || !renderer || renderer.destroyed) return false;
     const elapsed = Math.max(0, time - routine.startedAt);
     const liftingMs = routine.repetitionMs * routine.repetitions;
+    if (routine.lastDropCount == null) routine.lastDropCount = 0;
+
+    // Triggers once each time a rep finishes dropping back to floorY (including at liftingMs).
+    //const completedDrops = Math.min(routine.repetitions, Math.floor(elapsed / routine.repetitionMs));
+    const completedDrops = Math.min(routine.repetitions, Math.floor((elapsed + routine.repetitionMs * 0.15) / routine.repetitionMs));
+
+    if (completedDrops > routine.lastDropCount) {
+      routine.lastDropCount = completedDrops;
+      if (this.cache.audio.exists('barbell-drop-sfx')) {
+        try {
+          this.sound.play('barbell-drop-sfx', { volume: Number(this.sfxVolume ?? 0.7) });
+        } catch (e) {}
+      }
+    }
     renderer.setPosition(routine.x, this.pet.y);
     renderer.setRotation(0);
     renderer.setFlipX(false);
