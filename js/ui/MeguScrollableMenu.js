@@ -67,27 +67,42 @@ const MeguScrollableMenu = {
     update();
     return { track, hit, thumb, update, scrollBy: delta => change(getIndex() + delta) };
   },
-  // Background Picker row gesture: short press selects, 12px+ drag scrolls.
+  // Row gesture: short press selects, drag scrolls.
+  // Touch drags scroll naturally row-by-row instead of mapping 3 rows to the whole list.
   bindRow(scene, scope, target, options) {
     const { getIndex, getCount, getScroll, setScroll, onSelect,
-      visible = 3, rowHeight = 124 } = options;
+      visible = 3, rowHeight = 124, touchScrollFactor = 1 } = options;
     let press = null;
     target.on('pointerdown', (pointer, lx, ly, event) => {
       event?.stopPropagation?.();
       const index = getIndex();
       if (index < 0 || index >= getCount()) return;
-      press = { id: pointer.id, index, startY: pointer.y, startScroll: getScroll(), moved: false };
+      const isTouch = !!(pointer.wasTouch || pointer.event?.pointerType === 'touch');
+      press = { id: pointer.id, index, startY: pointer.y, startScroll: getScroll(), moved: false, isTouch };
     });
     scope.listen(scene.input, 'pointermove', pointer => {
       if (!scope.active || !press || pointer.id !== press.id || !pointer.isDown) return;
       const delta = pointer.y - press.startY;
-      if (Math.abs(delta) > 12) press.moved = true;
+      const threshold = press.isTouch ? 16 : 12;
+      if (Math.abs(delta) > threshold) press.moved = true;
       if (press.moved) {
         const maxScroll = Math.max(0, getCount() - visible);
-        // Map a drag across the visible rows to the entire list, not just 3 entries.
-        const dragRange = Math.max(1, rowHeight * visible);
-        const next = Phaser.Math.Clamp(
-          Math.round(press.startScroll - delta / dragRange * maxScroll), 0, maxScroll);
+        let next;
+        if (press.isTouch) {
+          const effectiveDelta = delta - Math.sign(delta) * threshold;
+          next = Phaser.Math.Clamp(
+            Math.round(press.startScroll - (effectiveDelta / Math.max(1, rowHeight)) * touchScrollFactor),
+            0,
+            maxScroll
+          );
+        } else {
+          const dragRange = Math.max(1, rowHeight * visible);
+          next = Phaser.Math.Clamp(
+            Math.round(press.startScroll - delta / dragRange * maxScroll),
+            0,
+            maxScroll
+          );
+        }
         if (next !== getScroll()) setScroll(next);
       }
     });
