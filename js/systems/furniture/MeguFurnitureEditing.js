@@ -232,7 +232,9 @@ deleteEditedFurniture() {
       if (animationFrameLabel && animationFrameLabel.active) animationFrameLabel.destroy();
       if (this.furnitureAnimationFrameLabels) this.furnitureAnimationFrameLabels.splice(idx, 1);
       this.getActiveFurnitureLayout().splice(idx, 1);
-      if (this.ryokanFurnitureSession && deletedItem?.furnitureId != null && String(deletedItem.furnitureId)!=='99998') this.addFurnitureToInventory(deletedItem.furnitureId, 1, deletedItem.source || 'game');
+      if (deletedItem?.kind !== 'food' && deletedItem?.furnitureId != null && String(deletedItem.furnitureId) !== '99998') {
+        this.addFurnitureToInventory(deletedItem.furnitureId, 1, deletedItem.source || 'game');
+      }
       this.furnitureDepthOrder = (this.furnitureDepthOrder || []).filter(item => item !== deletedItem);
       this.furnitureDepthOrderInitialized = true;
       this.syncFurnitureDepthOrderRanks();

@@ -272,6 +272,14 @@ Object.assign(Main.prototype, {
       this.editIdx = -1;
       this.drag = null;
       this.lastFurnitureClick = null;
+
+      for (const item of placed) {
+        if (!item) continue;
+        if (item.kind !== 'food' && item.furnitureId != null && String(item.furnitureId) !== '99998') {
+          this.addFurnitureToInventory?.(item.furnitureId, 1, item.source || 'game');
+        }
+      }
+
       this.syncFurnitureDepthOrderRanks();
       this.releaseUnusedFurnitureImages();
       this.releaseUnusedFoodAtlases();
