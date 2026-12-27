@@ -354,7 +354,7 @@ Object.assign(Main.prototype, {
       const visitInfoStyle={fontFamily:'Arial, sans-serif',fontSize:'22px',fontStyle:'bold',color:'#FFFFFF',stroke:'#806F5A',strokeThickness:5,padding:{x:1,y:1}};
       const visitOwnerText=this.add.text(roomLayout('owner_label',18,662,220,22).x,roomLayout('owner_label',18,662,220,22).y,`Owner: ${ownerName}`,visitInfoStyle).setDepth(6.1).setScrollFactor(0);
       const visitPetText=this.add.text(roomLayout('pet_label',18,718,220,22).x,roomLayout('pet_label',18,718,220,22).y,`MEGU: ${visitorPetName}`,visitInfoStyle).setDepth(6.1).setScrollFactor(0);
-      const visitMessageText=this.add.text(roomLayout('message_label',18,774,604,22).x,roomLayout('message_label',18,774,220,22).y,`Message: ${ownerMessage}`,{...visitInfoStyle,fontSize:'18px',fontStyle:'normal',wordWrap:{width:220}}).setDepth(6.1).setScrollFactor(0);
+      const visitMessageText=this.add.text(roomLayout('message_label',18,774,604,22).x,roomLayout('message_label',18,774,604,22).y,`Message: ${ownerMessage}`,{...visitInfoStyle,fontSize:'18px',fontStyle:'normal',wordWrap:{width:604}}).setDepth(6.1).setScrollFactor(0);
       const visitFooter = this.add.image(0, 844, 'visit-footer').setOrigin(0,0).setDisplaySize(W,106).setDepth(7.2).setScrollFactor(0);
       const visitorGiftButtons = [];
       const footerZone = (id,x,y,width,height,depth) => {
