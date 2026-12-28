@@ -266,8 +266,11 @@ Object.assign(Main.prototype, {
     const idleStillActive = !!this.idleStillUntil && time < this.idleStillUntil && idleEligibleForStill && hasStillFrame;
     const lowSatietyFrame = atlasKey + '_9-2x';
     const incapacitatedFrame = lowSatietyFrame;
+    const satietyVal = Number(GAME_ATTRIBUTES.satiety) || 0;
+    const maxSatietyVal = Number(GAME_ATTRIBUTES.max_satiety) || 0;
+    const isLowSatiety = maxSatietyVal > 0 ? (satietyVal / maxSatietyVal) < 0.2 : satietyVal < 20;
     const lowSatietyIdle = !healthIncapacitated && !moving && !clicked && !foodPose && !idleStillActive &&
-      Number(GAME_ATTRIBUTES.satiety) < 100 && this.textures.exists(atlasKey) && this.textures.get(atlasKey).has(lowSatietyFrame);
+      isLowSatiety && this.textures.exists(atlasKey) && this.textures.get(atlasKey).has(lowSatietyFrame);
     const frameA = moving ? atlasKey + '_3-2x' : atlasKey + '_5-2x';
     const frameB = moving ? atlasKey + '_4-2x' : atlasKey + '_6-2x';
     // Walking frames toggle only when the character's position is updated.

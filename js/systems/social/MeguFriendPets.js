@@ -90,14 +90,19 @@ Object.assign(Main.prototype, {
     }
   },
   dismissFriendPets() {
-    (this.friendPets || []).forEach(friend=>{
-      if(friend.renderer&&!friend.renderer.destroyed)friend.renderer.destroy();
-      [this[`friendAccessory_${friend.userId}`],friend.food&&friend.food.sprite,friend.food&&friend.food.shadow].forEach(object=>{if(object&&object.active)object.destroy();});
-      this[`friendAccessory_${friend.userId}`] = null;
-      if(friend.food&&friend.food.tween)friend.food.tween.stop();
+    (this.friendPets || []).forEach(friend => {
+      if (friend.renderer && !friend.renderer.destroyed) friend.renderer.destroy();
+      const accessoryProp = `friendAccessory_${friend.userId}`;
+      const accessoryListProp = `${accessoryProp}Items`;
+      const accessoryList = Array.isArray(this[accessoryListProp]) ? this[accessoryListProp] : [];
+      [this[accessoryProp], ...accessoryList, friend.food && friend.food.sprite, friend.food && friend.food.shadow]
+        .forEach(object => { if (object && object.active) object.destroy(); });
+      this[accessoryProp] = null;
+      this[accessoryListProp] = [];
+      if (friend.food && friend.food.tween) friend.food.tween.stop();
       this.stopFriendEatingSound(friend.food);
     });
-    this.friendPets=[];
+    this.friendPets = [];
     this.updateFriendPartWaysButton();
   },
   feedFriendPets(item) {

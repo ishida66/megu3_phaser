@@ -290,7 +290,7 @@ async function fetchMeguPublicHouse(userId) {
     if (boardError) throw boardError;
     const result = Array.isArray(publicMessages) && publicMessages.length === 1 && Array.isArray(publicMessages[0])
       ? publicMessages[0] : publicMessages;
-    if (Array.isArray(result)) boardMessages = result;
+    if (Array.isArray(result) && (result.length || !boardMessages.length)) boardMessages = result;
   } catch (error) {
     console.warn('[MEGU] Could not load the dedicated public message-board feed; using messages included with the house response:', error.message || error);
   }
@@ -306,7 +306,16 @@ async function fetchMeguPublicHouse(userId) {
     shiny: [row.shiny, petForm.shiny, saved.shiny, row.public_data && row.public_data.shiny].some(meguPublicBoolean),
     bg: Number(row.bg), furn: row.furn.filter(item => item && typeof item === 'object'), accessories,
     personalMessage,
-    messageBoardMessages: boardMessages.filter(item => item && typeof item === 'object')
+    messageBoardMessages: boardMessages
+      .filter(item => item && typeof item === 'object')
+      .map(item => ({
+        ...item,
+        text: item.text ?? item.message_text ?? item.message ?? '',
+        ownerName: item.ownerName ?? item.owner_name ?? item.visitor_name ?? item.username ?? 'Visitor',
+        petName: item.petName ?? item.pet_name ?? item.visitor_pet_name ?? 'MEGU',
+        createdAt: item.createdAt ?? item.created_at ?? '',
+        isOwner: !!(item.isOwner ?? item.is_owner)
+      }))
   };
 }
 
