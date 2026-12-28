@@ -455,7 +455,7 @@ startGameAttributeTracking() {
             const healthLoss = healthMax * 0.025 * (starvingMs / 3600000);
             GAME_ATTRIBUTES.health = Math.max(0, Math.round(Number(GAME_ATTRIBUTES.health) - healthLoss));
           }
-          if (isMeguThirstEnabled() && GAME_ATTRIBUTES.inDaycare !== true()) {
+          if (isMeguThirstEnabled() && GAME_ATTRIBUTES.inDaycare !== true) {
 
             const elapsedHours = elapsedMs / 3600000;
             const currentThirst = Number.isFinite(Number(GAME_ATTRIBUTES.thirst)) ? Number(GAME_ATTRIBUTES.thirst) : 100;
