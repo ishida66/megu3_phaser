@@ -315,18 +315,20 @@ Object.assign(Main.prototype, {
       });
       const hostSpawnCandidate={x:Phaser.Math.Clamp(this.pet.x+115,0,640),y:this.pet.y};
       const hostSpawn=isInsideHomeWalkableArea(hostSpawnCandidate.x,hostSpawnCandidate.y)?hostSpawnCandidate:randomHomeWalkablePoint();
-      const hostRenderer=uncommittedHostRenderer=new MeguRenderer(this,{
-        atlasKey:hostDef.textureKey,framePrefix:hostDef.textureKey,x:hostSpawn.x,y:hostSpawn.y,
-        depth:4.14,state:MeguRenderer.STATES.STANDING_1,
-        shadow:{widthRatio:.62,height:13,yOffset:3,color: 0x101010,alpha: 0.27}
-      });
+      const hostAccessories = Array.isArray(house.accessories) && house.accessories.length
+        ? house.accessories : (Array.isArray(profile.accessories) ? profile.accessories : (profile.accessory ? [profile.accessory] : []));
+      const hostRenderer = uncommittedHostRenderer = new MeguRenderer(this, {
+        atlasKey: hostDef.textureKey, framePrefix: hostDef.textureKey, x: hostSpawn.x, y: hostSpawn.y,
+        depth: 4.14, state: MeguRenderer.STATES.STANDING_1,
+        accessories: hostAccessories,
+        shadow: { widthRatio: .62, height: 13, yOffset: 3, color: 0x101010, alpha: 0.27 }
+      });      
       hostRenderer.setScale(this.characterSprite?this.characterSprite.scaleX:1,this.characterSprite?this.characterSprite.scaleY:1);
       hostRenderer.update();
       // Keep the existing hostBase alias for hit testing and accessory placement;
       // all character layers and the ground shadow are owned by MeguRenderer.
       const hostBase=hostRenderer.sprite;
-      const hostAccessories = Array.isArray(house.accessories) && house.accessories.length
-        ? house.accessories : (Array.isArray(profile.accessories) ? profile.accessories : (profile.accessory ? [profile.accessory] : []));
+      
       const hostPetTarget={key:hostDef.textureKey,petId:hostDef.id,shiny:house.shiny===true || profile.shiny===true,accessories:hostAccessories,x:hostBase.x,y:hostBase.y,targetX:hostBase.x,targetY:hostBase.y,look:Math.random()<.5?-1:1,walkFrameToggle:false,nextMoveStepAt:0,nextWanderAt:this.time.now+Phaser.Math.Between(700,1800),nextIdleFacingAt:0,idleStillUntil:0,nextIdleStillAt:this.time.now+Phaser.Math.Between(18000,35000),idleStillMirror:false,sprite:hostBase,renderer:hostRenderer,isVisitorHost:true,petPoseToken:0,petPoseUntil:0,petPoseFrame:null};
       // Swap the home HUD for a compact visitor-room header and information bar.
       const homeUiObjects = [

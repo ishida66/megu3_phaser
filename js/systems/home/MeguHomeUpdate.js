@@ -9,7 +9,6 @@ Object.assign(Main.prototype, {
       const texture=this.textures.exists(textureKey)?this.textures.get(textureKey):null;
       if(friend&&texture){
         renderer.setDepth(4+(friend.y-400)*0.01);
-        this.syncAccessoryForSprite(this,host,'visitorHostAccessorySprite',renderer.layer.depth+0.003,friend.accessories||[]);
         const petting=friend.petPoseUntil>time&&!!friend.petPoseFrame&&texture.has(friend.petPoseFrame);
         if(petting){
           if(renderer.state!==MeguRenderer.STATES.HAPPY)renderer.setState(MeguRenderer.STATES.HAPPY);
@@ -323,7 +322,8 @@ Object.assign(Main.prototype, {
       this.meguRenderer.setDepth(characterDepth);
       this.syncMeguMenuVisibility();
       this.meguRenderer.update(time, delta);
-      this.syncAccessoryForSprite(this, homeRendererSprite, 'accessoryHomeSprite', characterDepth + 0.03);
+      this.updateAccessoryHomeOverlay();
+
     } else if (!this.editMode && !homeRendererSprite) {
       // Only draw the legacy fallback when no renderer exists. Do not hide a
       // live renderer's body merely because a reconstructed atlas key or

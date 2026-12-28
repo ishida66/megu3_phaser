@@ -31,13 +31,17 @@ Object.assign(Main.prototype, {
       // Invited home visitors use the shared renderer for body, eyes, blinking,
       // and their size-aware ground shadow. Keep sprite aliases for existing
       // hit-testing, accessory placement, and petting code.
+      const friendAccessories = Array.isArray(profile.accessories)
+        ? profile.accessories
+        : (profile.accessory ? [profile.accessory] : []);
       const renderer = new MeguRenderer(this, {
         atlasKey: renderKey, framePrefix: renderKey, x, y, depth: baseDepth,
         state: MeguRenderer.STATES.STANDING_1,
+        accessories: friendAccessories,
         shadow: { widthRatio: 0.62, height: 13, yOffset: 3, color: 0x101010, alpha: 0.27 }
       });
       const sprite = renderer.sprite;
-      const friend = {userId:profile.userId,username:profile.username,petName:profile.petName,petId:id,key:renderKey,shiny:profile.shiny===true,x,y,targetX:x,targetY:y,look:Math.random()<.5?-1:1,renderer,sprite,accessories:Array.isArray(profile.accessories) ? profile.accessories : (profile.accessory ? [profile.accessory] : []),following:false,followOffset:{x:0,y:0},walkToggle:false,nextStep:0,food:null,foodUntil:0,petPoseUntil:0,petPoseFrame:null};
+      const friend = {userId:profile.userId,username:profile.username,petName:profile.petName,petId:id,key:renderKey,shiny:profile.shiny===true,x,y,targetX:x,targetY:y,look:Math.random()<.5?-1:1,renderer,sprite,accessories:friendAccessories,following:false,followOffset:{x:0,y:0},walkToggle:false,nextStep:0,food:null,foodUntil:0,petPoseUntil:0,petPoseFrame:null};
       // Give the friend its own pointer target. The scene-level fallback below also
       // checks sprite bounds, but this handler avoids the room tap stealing the press.
       sprite.setInteractive();
@@ -92,13 +96,8 @@ Object.assign(Main.prototype, {
   dismissFriendPets() {
     (this.friendPets || []).forEach(friend => {
       if (friend.renderer && !friend.renderer.destroyed) friend.renderer.destroy();
-      const accessoryProp = `friendAccessory_${friend.userId}`;
-      const accessoryListProp = `${accessoryProp}Items`;
-      const accessoryList = Array.isArray(this[accessoryListProp]) ? this[accessoryListProp] : [];
-      [this[accessoryProp], ...accessoryList, friend.food && friend.food.sprite, friend.food && friend.food.shadow]
+      [friend.food && friend.food.sprite, friend.food && friend.food.shadow]
         .forEach(object => { if (object && object.active) object.destroy(); });
-      this[accessoryProp] = null;
-      this[accessoryListProp] = [];
       if (friend.food && friend.food.tween) friend.food.tween.stop();
       this.stopFriendEatingSound(friend.food);
     });
@@ -231,9 +230,6 @@ Object.assign(Main.prototype, {
           renderer.playAnimation('standing',{frameDuration:550});
         }
       }
-      // Renderer owns the eye overlay/blink and shadow; accessories remain a
-      // separate layer above the complete character renderer.
-      if (!daycareGuest) this.syncAccessoryForSprite(this, friend.sprite, `friendAccessory_${friend.userId}`, baseDepth + 0.003, friend.accessories || []);
     });
   },
   beginFriendPetting(pointer, friend) {

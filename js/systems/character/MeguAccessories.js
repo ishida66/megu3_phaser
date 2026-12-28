@@ -40,8 +40,7 @@ Object.assign(Main.prototype, {
     return false;
   },
   getAccessoryPoseKey(frameName) {
-    const match = String(frameName || '').match(/_(\d+)(?:-2x)?$/i);
-    return match ? String(Number(match[1])) : '5';
+    return MeguRenderer.getAccessoryPoseKey(frameName);
   },
   getEquippedAccessories() {
     if (!Array.isArray(GAME_ATTRIBUTES.accessories) || (!GAME_ATTRIBUTES.accessories.length && GAME_ATTRIBUTES.accessory && GAME_ATTRIBUTES.accessory.id)) {
@@ -51,19 +50,10 @@ Object.assign(Main.prototype, {
     return GAME_ATTRIBUTES.accessories.filter(item => item && item.id != null);
   },
   getAccessoryPose(frameName, accessoryData = null) {
-    const key = this.getAccessoryPoseKey(frameName);
-    const poses = accessoryData && accessoryData.poses && typeof accessoryData.poses === 'object' ? accessoryData.poses : {};
-    const pose = poses[key] && typeof poses[key] === 'object' ? poses[key] : {};
-    return {
-      x: Number.isFinite(Number(pose.x)) ? Number(pose.x) : 0,
-      y: Number.isFinite(Number(pose.y)) ? Number(pose.y) : -24,
-      scale: Phaser.Math.Clamp(Number(pose.scale) || 1, 0.1, 5),
-      rotation: Number.isFinite(Number(pose.rotation)) ? Number(pose.rotation) : 0,
-      mirror: !!pose.mirror,
-      flip: !!pose.flip
-    };
+    return MeguRenderer.getAccessoryPose(frameName, accessoryData);
   },
   setHomeAccessoryVisibility(visible) {
+    this.meguRenderer?.setAccessoriesVisible(!!visible);
     const overlays = new Set([this.accessoryHomeSprite, ...(this.accessoryHomeSpriteItems || [])]);
     overlays.forEach(sprite => { if (sprite?.active) sprite.setVisible(visible); });
   },
@@ -145,13 +135,16 @@ Object.assign(Main.prototype, {
     scene[propertyName] = next.find(Boolean) || null;
   },
   updateAccessoryHomeOverlay() {
-    if (!this.characterSprite || !this.characterSprite.active) {
-      (this.accessoryHomeSpriteItems || []).forEach(sprite => { if (sprite && sprite.active) sprite.setVisible(false); });
-      return;
-    }
-    const rendererDepth = this.meguRenderer && this.meguRenderer.layer && this.meguRenderer.layer.active
-      ? this.meguRenderer.layer.depth : (this.characterSprite.depth || 0);
-    this.syncAccessoryForSprite(this, this.characterSprite, 'accessoryHomeSprite', rendererDepth + 0.03);
+    const renderer = this.meguRenderer;
+    if (!renderer || renderer.destroyed) return;
+    const hiddenByUi = !!(
+      this.accessoryPickerOpen ||
+      this.accessoryEditorOpen ||
+      (GAME_ATTRIBUTES.inDaycare === true && !this.daycareRoomReady) ||
+      (typeof MeguRyokan !== 'undefined' && MeguRyokan.enrolled())
+    );
+    renderer.setAccessories(this.getEquippedAccessories());
+    renderer.setAccessoriesVisible(!hiddenByUi);
   },
   openAccessoryPicker() {
     if (this.accessoryPickerOpen || this.accessoryEditorOpen) return;
@@ -701,8 +694,7 @@ Object.assign(Main.prototype, {
     this.updateAccessoryHomeOverlay();
   },
   destroyPlayerAccessoryOverlays() {
-    // Remove every player-accessory image from every live scene, including
-    // overlays whose owning sprite was already destroyed or replaced.
+    this.meguRenderer?.clearAccessories();
     const manager = this.game && this.game.scene;
     const scenes = manager && manager.getScenes ? manager.getScenes(false) : [this];
     scenes.forEach(scene => {

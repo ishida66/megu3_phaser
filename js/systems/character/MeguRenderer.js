@@ -24,6 +24,26 @@ window.MeguRenderer = class MeguRenderer {
     standing: Object.freeze({ states: ['standing_1', 'standing_2'], frameDuration: 500, loop: true })
   });
 
+  static getAccessoryPoseKey(frameName) {
+    const match = String(frameName || '').match(/_(\d+)(?:-2x)?$/i);
+    return match ? String(Number(match[1])) : '5';
+  }
+
+  static getAccessoryPose(frameName, accessoryData = null) {
+    const key = MeguRenderer.getAccessoryPoseKey(frameName);
+    const poses = accessoryData && accessoryData.poses && typeof accessoryData.poses === 'object'
+      ? accessoryData.poses : {};
+    const pose = poses[key] && typeof poses[key] === 'object' ? poses[key] : {};
+    return {
+      x: Number.isFinite(Number(pose.x)) ? Number(pose.x) : 0,
+      y: Number.isFinite(Number(pose.y)) ? Number(pose.y) : -24,
+      scale: Phaser.Math.Clamp(Number(pose.scale) || 1, 0.1, 5),
+      rotation: Number.isFinite(Number(pose.rotation)) ? Number(pose.rotation) : 0,
+      mirror: !!pose.mirror,
+      flip: !!pose.flip
+    };
+  }
+
   constructor(scene, options = {}) {
     this.scene = scene;
     this.atlasKey = String(options.atlasKey || '');
@@ -46,6 +66,11 @@ window.MeguRenderer = class MeguRenderer {
     this.originY = options.originY ?? 1;
     this.depth = options.depth ?? 10;
     this.flipX = !!options.flipX;
+    this.accessories = [];
+    this.accessorySprites = [];
+    this.accessoriesVisible = options.accessoriesVisible !== false;
+    this._accessoriesSignature = '';
+    this._accessoryLoadCleanups = new Map();
     // Shadows are renderer-owned by default. Pass shadow:false only when a
     // scene deliberately supplies its own custom ground shadow.
     this.shadowOptions = options.shadow === false ? null : {
@@ -77,10 +102,8 @@ window.MeguRenderer = class MeguRenderer {
           .setOrigin(this.originX, this.originY).setDepth(this.depth + 0.02).setFlipX(this.flipX).setVisible(false)
       : null);
 
-    // Keep the body and eye layers inside one Phaser Container. Phaser sorts
-    // the container as a single display object, so no scene sprite can ever
-    // be inserted between the body and its eyes. Within the container, the
-    // body is hard-coded at local depth 0 and both eye layers at local depth 1.
+    // Keep the body, eye layers, and accessories inside one Phaser Container.
+    // Local depths: body = 0, eyes = 1, accessories = 2 + index * 0.0001.
     this.layer = scene.add.container(0, 0);
     this.sprite.setDepth(0);
     if (this.overlay) this.overlay.setDepth(1);
@@ -107,7 +130,161 @@ window.MeguRenderer = class MeguRenderer {
       ).setDepth(this.depth - 0.01);
     }
     this.setState(initialState);
+    if (options.accessories != null) this.setAccessories(options.accessories);
     if (this.autoUpdate) scene.events.on('update', this.update, this);
+  }
+
+  setAccessories(accessoryList) {
+    if (this.destroyed) return false;
+    const raw = Array.isArray(accessoryList)
+      ? accessoryList
+      : (accessoryList && accessoryList.id != null ? [accessoryList] : []);
+    const normalized = raw.filter(item => item && item.id != null && String(item.id).trim() !== '');
+    const signature = JSON.stringify(normalized);
+    if (signature === this._accessoriesSignature) {
+      this.syncAccessories();
+      return true;
+    }
+    this.accessories = normalized.map(item => JSON.parse(JSON.stringify(item)));
+    this._accessoriesSignature = signature;
+    this.syncAccessories();
+    return true;
+  }
+
+  getAccessories() {
+    return this.accessories;
+  }
+
+  setAccessoriesVisible(visible) {
+    if (this.destroyed) return false;
+    this.accessoriesVisible = !!visible;
+    this.syncAccessories();
+    return true;
+  }
+
+  clearAccessoryLoadListeners() {
+    if (!this._accessoryLoadCleanups) return;
+    for (const cleanup of this._accessoryLoadCleanups.values()) {
+      try { cleanup(); } catch (e) {}
+    }
+    this._accessoryLoadCleanups.clear();
+  }
+
+  clearAccessories() {
+    this.clearAccessoryLoadListeners();
+    if (this.accessorySprites) {
+      this.accessorySprites.forEach(sprite => {
+        if (sprite && sprite.active) sprite.destroy();
+      });
+    }
+    this.accessorySprites = [];
+    this.accessories = [];
+    this._accessoriesSignature = '';
+  }
+
+  ensureAccessoryTexture(accessoryId) {
+    const id = String(accessoryId == null ? '' : accessoryId).trim();
+    if (!id || this.destroyed || !this.scene?.load || !this.scene?.textures) return false;
+    const key = `accessory-image-${id}`;
+    if (this.scene.textures.exists(key)) return true;
+    if (this._accessoryLoadCleanups.has(id)) return false;
+
+    const completeEvent = `filecomplete-image-${key}`;
+    const cleanup = () => {
+      this.scene.load.off(completeEvent, onComplete);
+      this.scene.load.off('loaderror', onError);
+      this._accessoryLoadCleanups.delete(id);
+    };
+    const onComplete = () => {
+      cleanup();
+      if (!this.destroyed) this.syncAccessories();
+    };
+    const onError = file => {
+      if (file && file.key === key) cleanup();
+    };
+    this._accessoryLoadCleanups.set(id, cleanup);
+    this.scene.load.on(completeEvent, onComplete);
+    this.scene.load.on('loaderror', onError);
+
+    if (typeof this.scene.ensureAccessoryTexture === 'function') {
+      this.scene.ensureAccessoryTexture(id, onComplete);
+    } else if (!this.scene.accessoryTextureLoading?.has(id)) {
+      this.scene.load.image(key, `assets/accessories/FUKU${id}.png`);
+      if (!(this.scene.load.isLoading && this.scene.load.isLoading())) this.scene.load.start();
+    }
+    return false;
+  }
+
+  syncAccessories() {
+    if (this.destroyed || !this.layer || !this.sprite || !this.sprite.active) return;
+    const dataList = this.accessories || [];
+    const current = this.accessorySprites || [];
+    if (!dataList.length) {
+      if (current.length) {
+        current.forEach(sprite => { if (sprite && sprite.active) sprite.destroy(); });
+        this.accessorySprites = [];
+      }
+      return;
+    }
+
+    const visible = !!(this.accessoriesVisible && this.layer.visible && this.sprite.visible);
+    const frameName = this.sprite.frame && this.sprite.frame.name ? this.sprite.frame.name : '';
+    const spriteScaleX = Number(this.sprite.scaleX) || 1;
+    const spriteScaleY = Number(this.sprite.scaleY) || 1;
+    const frameWidth = this.sprite.frame && (this.sprite.frame.realWidth || this.sprite.frame.width)
+      ? (this.sprite.frame.realWidth || this.sprite.frame.width) : this.sprite.width;
+    const frameHeight = this.sprite.frame && (this.sprite.frame.realHeight || this.sprite.frame.height)
+      ? (this.sprite.frame.realHeight || this.sprite.frame.height) : this.sprite.height;
+    const originX = Number.isFinite(Number(this.sprite.originX)) ? Number(this.sprite.originX) : 0.5;
+    const originY = Number.isFinite(Number(this.sprite.originY)) ? Number(this.sprite.originY) : 0.5;
+    const anchorX = this.sprite.x + (0.5 - originX) * frameWidth * spriteScaleX;
+    const anchorY = this.sprite.y + (1 - originY) * frameHeight * spriteScaleY;
+
+    const next = [];
+    let needsSort = false;
+
+    dataList.forEach((data, index) => {
+      if (!data || data.id == null) return;
+      const id = String(data.id);
+      const key = `accessory-image-${id}`;
+      if (!this.scene.textures.exists(key)) {
+        if (current[index] && current[index].active) {
+          current[index].setVisible(false);
+          next[index] = current[index];
+        }
+        this.ensureAccessoryTexture(id);
+        return;
+      }
+      let overlay = current[index];
+      if (!overlay || !overlay.active) {
+        overlay = this.scene.add.image(anchorX, anchorY, key).setOrigin(0.5)
+          .setData('meguAccessoryOverlay', true);
+        this.layer.add(overlay);
+        needsSort = true;
+      }
+      const pose = MeguRenderer.getAccessoryPose(frameName, data);
+      const characterFlippedX = !!this.sprite.flipX;
+      const accessoryFlippedX = characterFlippedX !== !!pose.mirror;
+      const xOffset = pose.x * spriteScaleX * (characterFlippedX ? -1 : 1);
+      const yOffset = pose.y * spriteScaleY;
+      const rotation = pose.rotation * (accessoryFlippedX ? -1 : 1);
+      overlay.setTexture(key)
+        .setPosition(anchorX + xOffset, anchorY + yOffset)
+        .setScale(pose.scale * spriteScaleX, pose.scale * spriteScaleY)
+        .setRotation(rotation * Math.PI / 180)
+        .setFlipX(accessoryFlippedX)
+        .setFlipY(!!pose.flip)
+        .setAlpha(this.sprite.alpha)
+        .setDepth(2 + index * 0.0001)
+        .setVisible(visible);
+      next[index] = overlay;
+    });
+
+    current.forEach(sprite => {
+      if (sprite && sprite.active && !next.includes(sprite)) sprite.destroy();
+    });
+    this.accessorySprites = next;
+    if (needsSort && this.layer.sort) this.layer.sort('depth');
   }
 
   setAtlas(atlasKey, framePrefix = atlasKey) {
@@ -132,6 +309,7 @@ window.MeguRenderer = class MeguRenderer {
     if (this.blink && this.frames.eyes_closed) this.blink.setTexture(key, this.frames.eyes_closed);
     this.state = state;
     this.syncEyes(false);
+    this.syncAccessories();
     return true;
   }
 
@@ -140,7 +318,6 @@ window.MeguRenderer = class MeguRenderer {
     if (state === MeguRenderer.STATES.JUMP) return this.startJump();
     if (this.isJumping) this.endJump();
     if (state === MeguRenderer.STATES.EYES_OPEN || state === MeguRenderer.STATES.EYES_CLOSED) {
-      // Eye states are overlays, never independent base-body states.
       if (!this.isStanding()) return false;
       this.blinkUntil = state === MeguRenderer.STATES.EYES_CLOSED ? (this.scene.time ? this.scene.time.now + 120 : 120) : 0;
       this.syncEyes(state === MeguRenderer.STATES.EYES_CLOSED);
@@ -151,9 +328,6 @@ window.MeguRenderer = class MeguRenderer {
     return this.applyBaseState(state);
   }
 
-  // Begin an airborne state. The body animates with the existing walk frames;
-  // the renderer keeps the ground anchor separately so the shadow never follows
-  // the body upward. Call setJumpHeight() each frame, then setState() to land.
   startJump(groundY = this.sprite?.y) {
     if (this.destroyed || !this.sprite) return false;
     if (this.isJumping) return true;
@@ -208,6 +382,7 @@ window.MeguRenderer = class MeguRenderer {
     this.sprite.setFrame(frame);
     this.blinkUntil = 0;
     this.syncEyes(false);
+    this.syncAccessories();
     return true;
   }
 
@@ -246,6 +421,7 @@ window.MeguRenderer = class MeguRenderer {
     this.state = state;
     this.sprite.setFrame(this.frames[state]);
     this.syncEyes(false);
+    this.syncAccessories();
     return true;
   }
 
@@ -265,8 +441,6 @@ window.MeguRenderer = class MeguRenderer {
     return state === MeguRenderer.STATES.SLEEPING ? !!(this.frames.standing_1 && this.frames.eyes_closed) : !!this.frames[state];
   }
 
-  // Set an exact atlas frame for editors/previews that cycle through poses
-  // outside the standard animation state machine.
   setCustomFrame(frameName) {
     if (this.destroyed || !this.scene.textures.exists(this.atlasKey) ||
         !this.scene.textures.get(this.atlasKey).has(frameName)) return false;
@@ -278,6 +452,7 @@ window.MeguRenderer = class MeguRenderer {
     this.state = state;
     this.blinkUntil = 0;
     this.syncEyes(false);
+    this.syncAccessories();
     return true;
   }
 
@@ -296,8 +471,6 @@ window.MeguRenderer = class MeguRenderer {
 
   syncOverlayTransform(overlay, depthOffset = 0) {
     if (!overlay || !this.sprite) return;
-    // Eye layers must inherit the body's complete transform. This matters for
-    // minigames such as Jump Rope that squash/stretch and rotate the body sprite.
     overlay.setPosition(this.sprite.x, this.sprite.y)
       .setScale(this.sprite.scaleX, this.sprite.scaleY)
       .setRotation(this.sprite.rotation)
@@ -319,8 +492,6 @@ window.MeguRenderer = class MeguRenderer {
       this.syncOverlayTransform(this.blink, 0.02);
       this.blink.setVisible(showClosed);
     }
-    // Standing always has one visible eye layer. If no closed-eye frame exists,
-    // the open-eye overlay remains visible throughout the idle state.
     if (standing && !this.overlay) {
       console.warn('[MeguRenderer] Standing requires an eyes-open (_7) atlas frame:', this.atlasKey);
     }
@@ -354,6 +525,7 @@ window.MeguRenderer = class MeguRenderer {
     if (this.destroyed || !this.layer) return false;
     this.layer.setVisible(!!visible);
     if (visible) this.syncEyes(!!(this.blink && this.blink.visible));
+    this.syncAccessories();
     return true;
   }
 
@@ -361,6 +533,7 @@ window.MeguRenderer = class MeguRenderer {
     if (this.destroyed || !this.sprite) return false;
     this.sprite.setVisible(!!visible);
     this.syncEyes(false);
+    this.syncAccessories();
     return true;
   }
 
@@ -379,6 +552,7 @@ window.MeguRenderer = class MeguRenderer {
     this.flipX = !!value;
     this.sprite.setFlipX(this.flipX);
     this.syncEyes(this.blink && this.blink.visible);
+    this.syncAccessories();
   }
 
   setFlipY(value) {
@@ -483,8 +657,6 @@ window.MeguRenderer = class MeguRenderer {
       const groundY = this.isJumping
         ? this.jumpGroundY
         : (followsPosition ? this.sprite.y : (Number.isFinite(this.shadowOptions.anchorY) ? this.shadowOptions.anchorY : this.sprite.y));
-      // At the jump apex the shadow is 65% of its normal size. Its ground
-      // position remains fixed while the body rises and falls above it.
       const shadowScale = this.isJumping ? 1 - 0.35 * this.jumpHeightRatio : 1;
       this.shadow.setPosition(x, groundY - this.shadowOptions.yOffset)
         .setDisplaySize(
@@ -494,12 +666,14 @@ window.MeguRenderer = class MeguRenderer {
     }
     if (this.overlay && this.overlay.active) this.syncOverlayTransform(this.overlay, 0.01);
     if (this.blink && this.blink.active) this.syncOverlayTransform(this.blink, 0.02);
+    this.syncAccessories();
   }
 
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
     if (this.autoUpdate) this.scene.events.off('update', this.update, this);
+    this.clearAccessories();
     if (this.layer && this.layer.active) this.layer.destroy(true);
     if (this.shadow && this.shadow.active) this.shadow.destroy();
     this.layer = null;
