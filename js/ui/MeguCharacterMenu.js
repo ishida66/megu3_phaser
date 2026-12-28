@@ -280,13 +280,14 @@ updateCharacterMenu() {
           row.nm.setPosition(box.x, box.y);
           row.detail.setPosition(box.x, box.y + 38);
           this.fitTextToBounds(row.nm, name, {
-            width: box.w, height: 36, jaBaseSize: 24, jaMinSize: 14, jaMaxLines: 1,
-            enBaseSize: 24, enMaxLines: 1, lineSpacing: 0
+            width: box.w, height: 36, jaBaseSize: 14, jaMinSize: 9, jaMaxLines: 1,
+             enBaseSize: 14, enMaxLines: 1, fontStyle: 'bold', lineSpacing: 0
           });
           this.fitTextToBounds(row.detail, detail, {
-            width: box.w, height: box.h - 38, jaBaseSize: 18, jaMinSize: 12, jaMaxLines: 3,
-            enBaseSize: 20, enMaxLines: 3, lineSpacing: 0
+            width: box.w, height: box.h - 38, jaBaseSize: 14, jaMinSize: 9, jaMaxLines: 3,
+            enBaseSize: 12, enMaxLines: 2, lineSpacing: 0
           });
+        
           row.renderedIndex = idx;
         }
   

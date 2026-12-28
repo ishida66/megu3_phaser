@@ -282,9 +282,9 @@ Object.assign(Main.prototype, {
   
       // Food rows keep the configured thumbnail and description coordinates.
       const defaultRowLayouts = [
-        { thumb: { x: 150, y: 176, w: 122, h: 122 }, desc: { x: 285, y: 178, w: 231, h: 118 } },
-        { thumb: { x: 150, y: 301, w: 122, h: 122 }, desc: { x: 285, y: 303, w: 231, h: 118 } },
-        { thumb: { x: 150, y: 424, w: 122, h: 122 }, desc: { x: 285, y: 426, w: 231, h: 118 } }
+        { thumb: { x: 150, y: 176, w: 122, h: 122 }, desc: { x: 285, y: 178, w: 320, h: 118 } },
+        { thumb: { x: 150, y: 301, w: 122, h: 122 }, desc: { x: 285, y: 303, w: 320, h: 118 } },
+        { thumb: { x: 150, y: 424, w: 122, h: 122 }, desc: { x: 285, y: 426, w: 320, h: 118 } }
       ];
       const rowLayouts = defaultRowLayouts.map((layout, index) => {
         const thumb = MeguMenuLayouts.button(this, 'food_picker', `row_${index + 1}_thumbnail`, {x:layout.thumb.x,y:layout.thumb.y,width:layout.thumb.w,height:layout.thumb.h});
@@ -432,12 +432,12 @@ Object.assign(Main.prototype, {
           row.nm.setPosition(box.x, box.y);
           row.detail.setPosition(box.x, box.y + 24);
           this.fitTextToBounds(row.nm, item.name || `Food ${item.id}`, {
-            width: box.w, height: 32, jaBaseSize: 18, jaMinSize: 11, jaMaxLines: 1,
-            enBaseSize: 18, enMaxLines: 1, lineSpacing: 0
+            width: box.w, height: 32, jaBaseSize: 14, jaMinSize: 9, jaMaxLines: 1,
+            enBaseSize: 14, enMaxLines: 1, fontStyle: 'bold', lineSpacing: 0
           });
           this.fitTextToBounds(row.detail, item.detail || '', {
             width: box.w, height: 34, jaBaseSize: 14, jaMinSize: 9, jaMaxLines: 2,
-            enBaseSize: 14, enMaxLines: 2, lineSpacing: 0
+            enBaseSize: 12, enMaxLines: 2, lineSpacing: 0
           });
           row.classification.setText(classification ? `Classification: ${classification}` : '');
           row.price.setText(this.foodStoreMode ? String(Math.max(0, Math.trunc(Number(item.price) || 0))) : '');

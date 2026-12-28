@@ -61,7 +61,7 @@ Object.assign(Main.prototype, {
     if (!textObject || !textObject.active) return;
     const isJapanese = this.language === 'ja';
     const text = String(value == null ? '' : value);
-    const width = Math.max(8, Number(options.width) || W - 24);
+    const width = Math.max(8, Number(options.width) || W + 100);
     const height = Math.max(8, Number(options.height) || 40);
     const family = options.fontFamily || 'sans-serif';
     const baseSize = Number(isJapanese ? (options.jaBaseSize ?? options.baseSize) : (options.enBaseSize ?? options.baseSize)) || 16;
@@ -70,7 +70,7 @@ Object.assign(Main.prototype, {
     const lineSpacing = Number(options.lineSpacing ?? 0);
 
     if (!isJapanese) {
-      textObject.setStyle({ fontSize: `${baseSize}px`, wordWrap: { width }, maxLines, lineSpacing });
+      textObject.setStyle({ fontStyle: options.fontStyle  || 'normal', fontSize: `${baseSize}px`, wordWrap: { width }, maxLines, lineSpacing });
       textObject.setText(text);
       return;
     }

@@ -321,13 +321,13 @@ updateFurnitureMenu() {
           row.nm.setPosition(box.x, box.y);
           row.detail.setPosition(box.x, box.y + 38);
           this.fitTextToBounds(row.nm, name, {
-            width: box.w, height: 32, jaBaseSize: 20, jaMinSize: 12, jaMaxLines: 1,
-            enBaseSize: 20, enMaxLines: 1, lineSpacing: 0
+            width: box.w, height: 32, jaBaseSize: 14, jaMinSize: 9, jaMaxLines: 1,
+            enBaseSize: 14, enMaxLines: 1, fontStyle: 'bold', lineSpacing: 0
           });
           this.fitTextToBounds(row.detail, detail, {
-            width: box.w, height: 52, jaBaseSize: 16, jaMinSize: 10, jaMaxLines: 2,
-            enBaseSize: 16, enMaxLines: 2, lineSpacing: 0
-          });
+            width: box.w, height: 52, jaBaseSize: 14, jaMinSize: 9, jaMaxLines: 2,
+            enBaseSize: 12, enMaxLines: 2, lineSpacing: 0
+          });          
           row.price.setText((this.specialStoreMode || this.furnitureStoreMode || this.furnitureSellMode) && !this.giftPickerMode ? `${this.furnitureSellMode ? '+' : ''}${Math.max(0, Math.trunc(Number(item.price) || 0))}` : '');
           const limitedStock = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.furniture_shop_stock[String(item.id)]) || 0));
           row.hold.setText(this.giftPickerMode === 'special' ? `Hold:${String(Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[item.itemName]) || 0))).padStart(2, '0')}` : (this.furnitureStoreMode && this.isFurnitureNotForSale(item) ? `Stock:${String(limitedStock).padStart(2, '0')}` : `Hold:${String(this.getFurnitureInventoryCount(item.id)).padStart(2, '0')}`));

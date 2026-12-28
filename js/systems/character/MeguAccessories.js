@@ -323,16 +323,16 @@ Object.assign(Main.prototype, {
         row.name.setPosition(row.descBox.x, row.descBox.y);
         row.detail.setPosition(row.descBox.x, row.descBox.y + 38);
         this.fitTextToBounds(row.name, item.name, {
-          width: row.descBox.w, height: 32, jaBaseSize: 20, jaMinSize: 12, jaMaxLines: 1,
-          enBaseSize: 20, enMaxLines: 1, lineSpacing: 0
+          width: row.descBox.w, height: 32, jaBaseSize: 14, jaMinSize: 9, jaMaxLines: 1,
+          enBaseSize: 14, enMaxLines: 1, fontStyle: 'bold', lineSpacing: 0
         });
         const isEquipped = this.getEquippedAccessories().some(accessory => String(accessory.id) === String(item.id));
         this.fitTextToBounds(row.detail, `${isEquipped ? 'EQUIPPED  •  ' : ''}${item.detail || ''}`, {
           width: row.descBox.w, height: 52, jaBaseSize: 16, jaMinSize: 10, jaMaxLines: 2,
-          enBaseSize: 16, enMaxLines: 2, lineSpacing: 0
+          enBaseSize: 12, enMaxLines: 2, lineSpacing: 0
         });
         row.renderedIndex = index;
-      }
+      }       
       const id = String(item.id);
       if (row.previewId !== id) {
         if (row.preview) row.preview.setVisible(false);
