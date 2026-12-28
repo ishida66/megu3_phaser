@@ -1153,7 +1153,7 @@ showOpponentSelection(add) {
     // endGame() is already guarded by `finished`, so this runs once per match.
     // Do not keep a scene-instance flag here: Phaser may reuse the scene for
     // subsequent matches, which would otherwise suppress later costs.
-    applyExerciseCost(0, 0.30, this.mainScene);
+    applyExerciseCost(0, 0.30, 0.30, this.mainScene);
     let victoryGold = 0;
     let specialRewardMessage = '';
     if (winner === 'player' && this.opponentSelected) {

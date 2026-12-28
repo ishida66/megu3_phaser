@@ -249,40 +249,29 @@ function applyHygieneCost(amount, mainScene = null) {
   } catch (e) {}
   return GAME_ATTRIBUTES.hygiene;
 }
-function applyExerciseCost(weightReduction, satietyFraction, mainScene = null) {
-  const configuredMin = Number(GAME_ATTRIBUTES.min_weight);
-  const configuredMax = Number(GAME_ATTRIBUTES.max_weight);
-  const minWeight = Number.isFinite(configuredMin) ? configuredMin : 0;
-  const maxWeight = Number.isFinite(configuredMax) && configuredMax >= minWeight ? configuredMax : minWeight;
-  const currentWeight = Number.isFinite(Number(GAME_ATTRIBUTES.weight)) ? Number(GAME_ATTRIBUTES.weight) : minWeight;
-  // Clamp explicitly against the active MEGU's bounds after every exercise cost.
-  GAME_ATTRIBUTES.weight = Math.max(minWeight, Math.min(maxWeight, currentWeight - Math.max(0, Number(weightReduction) || 0)));
-  const maxSatiety = Math.max(0, Number(GAME_ATTRIBUTES.max_satiety) || 0);
+function applyExerciseCost(weightReduction, satietyFraction, thirstFraction, mainScene = null) {
+  const minWeight = Math.max(0, Number(GAME_ATTRIBUTES.min_weight) || 0);
+  const currentWeight = Math.max(minWeight, Number(GAME_ATTRIBUTES.weight) || minWeight);
+  const reduction = Math.max(0, Number(weightReduction) || 0);
+  GAME_ATTRIBUTES.weight = Math.max(minWeight, Math.round((currentWeight - reduction) * 100) / 100);
+  const satietyMax = Math.max(0, Number(GAME_ATTRIBUTES.max_satiety) || 0);
   const currentSatiety = Math.max(0, Number(GAME_ATTRIBUTES.satiety) || 0);
-  GAME_ATTRIBUTES.satiety = Math.max(0, Math.round(currentSatiety - maxSatiety * Phaser.Math.Clamp(Number(satietyFraction) || 0, 0, 1)));
+  const fraction = Phaser.Math.Clamp(Number(satietyFraction) || 0, 0, 1);
+  GAME_ATTRIBUTES.satiety = Math.max(0, Math.round(currentSatiety - satietyMax * fraction));
+  if (typeof isMeguThirstEnabled === 'function' && isMeguThirstEnabled()) {
+    const thirstCostFraction = Phaser.Math.Clamp(Number(thirstFraction) || 0, 0, 1);
+    if (thirstCostFraction > 0) {
+      const currentThirst = Number.isFinite(Number(GAME_ATTRIBUTES.thirst)) ? Number(GAME_ATTRIBUTES.thirst) : 100;
+      GAME_ATTRIBUTES.thirst = Phaser.Math.Clamp(currentThirst - 100 * thirstCostFraction, 0, 100);
+    }
+  }
   persistGameAttributes();
-  // Refresh the home HUD while it is still underneath the minigame. The
-  // home scene is resumed only after this cost has been applied.
-  try {
-    const scene = mainScene || (window.game && window.game.scene ? window.game.scene.getScene('default') : null);
-    if (scene && typeof scene.updateGameAttributeDisplay === 'function') scene.updateGameAttributeDisplay();
-  } catch (e) { console.warn('[MEGU] Could not refresh stats after exercise cost', e); }
+  if (mainScene && mainScene.updateGameAttributeDisplay) mainScene.updateGameAttributeDisplay();
+  else if (typeof game !== 'undefined' && game && game.scene) {
+    const def = game.scene.getScene('default');
+    if (def && def.updateGameAttributeDisplay) def.updateGameAttributeDisplay();
+  }
 }
 function isMeguThirstEnabled() {
   return typeof meguHasRole === 'function' && meguHasRole('tester');
-}
-
-function applyThirstCost(amount, scene = null) {
-  if (!isMeguThirstEnabled()) return false;
-  const loss = Number(amount);
-  if (!Number.isFinite(loss) || loss === 0) return false;
-  const current = Number.isFinite(Number(GAME_ATTRIBUTES.thirst))
-    ? Number(GAME_ATTRIBUTES.thirst)
-    : 100;
-  GAME_ATTRIBUTES.thirst = Phaser.Math.Clamp(current - loss, 0, 100);
-  if (scene) {
-    if (typeof scene.updateGameAttributeDisplay === 'function') scene.updateGameAttributeDisplay();
-    if (typeof scene.updateThirstDisplay === 'function') scene.updateThirstDisplay();
-  }
-  return true;
 }

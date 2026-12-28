@@ -270,7 +270,8 @@ Object.assign(Main.prototype, {
     const isLowSatiety = maxSatietyVal > 0 ? (satietyVal / maxSatietyVal) < 0.2 : satietyVal < 20;
     const lowSatietyIdle = !healthIncapacitated && !moving && !clicked && !foodPose && !idleStillActive &&
       isLowSatiety && this.textures.exists(atlasKey) && this.textures.get(atlasKey).has(lowSatietyFrame);
-    const thirstEnabled = isMeguThirstEnabled();
+    const thirstEnabled = isMeguThirstEnabled() && GAME_ATTRIBUTES.inDaycare !== true;
+
     const thirstVal = Number.isFinite(Number(GAME_ATTRIBUTES.thirst)) ? Number(GAME_ATTRIBUTES.thirst) : 100;
     const dehydratedIdle = thirstEnabled && !healthIncapacitated && !moving && !clicked && !foodPose && !idleStillActive &&
       thirstVal <= 0;

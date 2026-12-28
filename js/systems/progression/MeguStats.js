@@ -455,7 +455,8 @@ startGameAttributeTracking() {
             const healthLoss = healthMax * 0.025 * (starvingMs / 3600000);
             GAME_ATTRIBUTES.health = Math.max(0, Math.round(Number(GAME_ATTRIBUTES.health) - healthLoss));
           }
-          if (isMeguThirstEnabled() && !MeguRyokan.enrolled()) {
+          if (isMeguThirstEnabled() && GAME_ATTRIBUTES.inDaycare !== true()) {
+
             const elapsedHours = elapsedMs / 3600000;
             const currentThirst = Number.isFinite(Number(GAME_ATTRIBUTES.thirst)) ? Number(GAME_ATTRIBUTES.thirst) : 100;
             GAME_ATTRIBUTES.thirst = Phaser.Math.Clamp(currentThirst - elapsedHours * (100 / 24), 0, 100);
@@ -576,7 +577,6 @@ pickThirstMessage(grade = this.getThirstGrade()) {
 maybeShowThirstMessage(time) {
       if (!isMeguThirstEnabled()) return;
       if (this.visitingHouse || this.friendHouseTransition || GAME_ATTRIBUTES.inDaycare === true) return;
-      if (typeof MeguRyokan !== 'undefined' && MeguRyokan.enrolled()) return;
       if (this.isUnifiedMenuBlockingHomeInput?.() || this.chargingRoomActive || this.gymActive || this.farmRoomActive) return;
       const grade = this.getThirstGrade();
       if (grade === 'hydrated') return;

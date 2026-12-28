@@ -662,6 +662,9 @@ Object.assign(Main.prototype, {
         GAME_ATTRIBUTES.health = 1000;
         this.updateCurrentMeguMaxSatiety();
         GAME_ATTRIBUTES.satiety = Math.max(0, Math.round(Number(GAME_ATTRIBUTES.max_satiety) || 0));
+        if (typeof isMeguThirstEnabled === 'function' && isMeguThirstEnabled()) {
+          GAME_ATTRIBUTES.thirst = 100;
+        }
         return 'Elixir restored MEGU';
       },
       voltamin: () => {
@@ -693,8 +696,14 @@ Object.assign(Main.prototype, {
       const healthFull = Number(GAME_ATTRIBUTES.health) >= 1000;
       const maxSatiety = Math.max(0, Math.round(Number(GAME_ATTRIBUTES.max_satiety) || 0));
       const satietyFull = Number(GAME_ATTRIBUTES.satiety) >= maxSatiety;
-      if (healthFull && satietyFull) {
-        this.showMedicineNotice('Item was not used. Health and satiety are already full.');
+      const thirstEnabled = typeof isMeguThirstEnabled === 'function' && isMeguThirstEnabled();
+      const thirstFull = !thirstEnabled || Number(GAME_ATTRIBUTES.thirst) >= 100;
+      if (healthFull && satietyFull && thirstFull) {
+        this.showMedicineNotice(
+          thirstEnabled
+            ? 'Item was not used. Health, satiety, and thirst are already full.'
+            : 'Item was not used. Health and satiety are already full.'
+        );
         return false;
       }
     }
@@ -926,7 +935,13 @@ openMedicineConfirmation(itemKey, custom = null) {
       const currentCharge = Phaser.Math.Clamp(Math.trunc(Number(GAME_ATTRIBUTES.charge) || 0), 0, 999);
       const overLimitWarning = currentCharge >= 3 ? '\nWarning: already above 99 W (3 charges).' : '';
       const medicines = {
-        elixir: { name: 'Elixir', icon: 'elixir-confirm-icon', description: 'Restore health and satiety to max.' },
+        elixir: {
+          name: 'Elixir',
+          icon: 'elixir-confirm-icon',
+          description: (typeof isMeguThirstEnabled === 'function' && isMeguThirstEnabled())
+            ? 'Restore health, satiety, and thirst to max.'
+            : 'Restore health and satiety to max.'
+        },
         voltamin: { name: 'Voltamin', icon: 'voltamin-confirm-icon', description: `Restore electricity to 99 W (3 charges), or +3 above 99 W.${overLimitWarning}` },
         voltaminLite: { name: 'Voltamin-Lite', icon: 'voltamin-lite-confirm-icon', description: `Add one charge (max 999).${overLimitWarning}` }
       };

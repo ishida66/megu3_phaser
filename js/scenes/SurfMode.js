@@ -436,7 +436,7 @@ window.SurfMode = class SurfMode extends Phaser.Scene {
       else { GAME_ATTRIBUTES.gold = (Number(GAME_ATTRIBUTES.gold) || 0) + gold; }
     }
     if (typeof applyExerciseCost === 'function') {
-      applyExerciseCost(0, 0.30, this.home);
+      applyExerciseCost(0, 0.30, 0.25, this.home);
     }
     save();
     this.message.setText(`FINISHED!\n${this.score} points\n+${gold} GOLD`);

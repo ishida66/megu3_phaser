@@ -122,7 +122,7 @@ class BallTossMinigame extends Phaser.Scene {
           this.score++;
           if (this.score % 5 === 0) {
             const weightRange = Math.max(0, (Number(GAME_ATTRIBUTES.max_weight) || 0) - (Number(GAME_ATTRIBUTES.min_weight) || 0));
-            applyExerciseCost(weightRange * 0.02, 0.10, this.mainScene);
+            applyExerciseCost(weightRange * 0.02, 0.10, 0.25, this.mainScene);
             this.pendingHygieneCost = (this.pendingHygieneCost || 0) + 1;
           }
           this.updateDebugStatus('Player touched the ball');

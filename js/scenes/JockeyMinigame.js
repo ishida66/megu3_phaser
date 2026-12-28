@@ -1212,7 +1212,7 @@ class JockeyMinigame extends Phaser.Scene {
     if (Number.isFinite(activeMinWeight)) GAME_ATTRIBUTES.min_weight = activeMinWeight;
     if (Number.isFinite(activeMaxWeight) && activeMaxWeight >= Number(GAME_ATTRIBUTES.min_weight)) GAME_ATTRIBUTES.max_weight = activeMaxWeight;
     // Completing a jockey race consumes 50% of current weight and 50% of max satiety.
-    applyExerciseCost(Math.max(0, Number(GAME_ATTRIBUTES.weight) || 0) * 0.50, 0.50, this.mainScene);
+    applyExerciseCost(Math.max(0, Number(GAME_ATTRIBUTES.weight) || 0) * 0.50, 0.50, 0.30, this.mainScene);
     if (this.cameraTween) { this.cameraTween.stop(); this.cameraTween = null; }
     const top = this.finishOrder.slice(0, 3);
     const predicted = (this.predictions || []).map(index => this.roster[index]);

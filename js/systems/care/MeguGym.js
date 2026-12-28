@@ -107,7 +107,8 @@ Object.assign(Main.prototype, {
       const style = { fontFamily:'sans-serif', fontSize:'16px', color:'#c9ff9f', stroke:'#18351b', strokeThickness:3, align:'center', wordWrap:{width:420} };
       add(this.add.text(cx, top + 137, `Train ${statKey.toUpperCase()} +1?`, style).setOrigin(0.5).setDepth(depth + 2));
       const costText = free ? `Free training available: ${freeLimit - usedToday()}/${freeLimit} today.${extra ? ` + ${extra} bonus` : ''}` : `Cost: 1 Elixir (Holds: ${elixir}).`;
-      add(this.add.text(cx, top + 202, `${costText}\n30% Satiety + 30 Hygiene.${weightCost ? '\nWeight decreases by 10%.' : ''}`, {...style, fontSize:'14px'}).setOrigin(0.5).setDepth(depth + 2));
+      const thirstSuffix = typeof isMeguThirstEnabled === 'function' && isMeguThirstEnabled() ? ' + 10% Thirst' : '';
+      add(this.add.text(cx, top + 202, `${costText}\n30% Satiety + 30 Hygiene${thirstSuffix}.${weightCost ? '\nWeight decreases by 10%.' : ''}`, {...style, fontSize:'14px'}).setOrigin(0.5).setDepth(depth + 2));
       const close = () => {
         if (this.gymTrainingModalObjects !== objects) return;
         this.gymTrainingModalObjects = null;
@@ -135,7 +136,7 @@ Object.assign(Main.prototype, {
         const afterValue = Phaser.Math.Clamp(beforeValue + 1, 5, cap);
         record.stats[statKey] = afterValue;
         const gained = afterValue - beforeValue;
-        applyExerciseCost(weightCost ? Math.max(0, Number(GAME_ATTRIBUTES.weight) || 0) * 0.10 : 0, 0.30, this);
+        applyExerciseCost(weightCost ? Math.max(0, Number(GAME_ATTRIBUTES.weight) || 0) * 0.10 : 0, 0.30, 0.10, this);
         applyHygieneCost(30, this);
         save(); this.updateMedicineHud?.(); this.refreshGymAttributeHud?.();
         const result = { statKey, gained, beforeValue, afterValue, cap };
@@ -152,9 +153,9 @@ Object.assign(Main.prototype, {
       makeButton(cx - 42, 'elixir-confirm-ok', confirm);
       makeButton(cx + 42, 'elixir-confirm-close', close);
     },
-  openGymMode(playerMeguDef = null) {
-    if (this.gymActive || this.gymClosing || this.chargingRoomActive || this.chargingRoomClosing) return;
-    if (!this.prepareForExternalInteraction()) return;
+    openGymMode(playerMeguDef = null) {
+      if (this.gymActive || this.gymClosing || this.chargingRoomActive || this.chargingRoomClosing) return;
+    if (typeof this.checkThirstForPlay === 'function' && !this.checkThirstForPlay()) return;    if (!this.prepareForExternalInteraction()) return;
 
     this.closeFooterMenu();
     this.endPetting();

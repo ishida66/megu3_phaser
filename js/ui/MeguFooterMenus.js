@@ -203,6 +203,8 @@ openFooterMenu(kind, options = {}) {
           zone.on('pointerdown', (pointer, localX, localY, event) => {
             if (event && event.stopPropagation) event.stopPropagation();
             if (this.activeFooterMenu !== 'outing') return;
+            if (!['farm', 'ryokan', 'photo', 'invite_friend', 'visit_friend'].includes(item.id) &&
+                !this.checkThirstForPlay()) return;
             item.action();
           });
           objects.push(zone);
@@ -618,6 +620,16 @@ initializeHomeNavigationControls() {
 });
 
 Object.assign(Main.prototype, {
+checkThirstForPlay() {
+      if (typeof isMeguThirstEnabled !== 'function' || !isMeguThirstEnabled()) return true;
+      const thirst = Number.isFinite(Number(GAME_ATTRIBUTES.thirst)) ? Number(GAME_ATTRIBUTES.thirst) : 100;
+      if (thirst < 25) {
+        const petName = String(GAME_ATTRIBUTES.petName || '').trim() || 'MEGU';
+        this.showMeguMessage?.(`${petName} is too thirsty to play`, true, 3000, true);
+        return false;
+      }
+      return true;
+    },
 openCareFurnitureMenu() {
       if (GAME_ATTRIBUTES.inDaycare === true) return;
       // Switching from Care reuses beginFooterMenu() -> closeFooterMenu(), which
