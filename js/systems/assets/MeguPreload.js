@@ -13,6 +13,8 @@ Object.assign(Main.prototype, {
       'megu-ikigai': ART.meguIkigai,
       'megu-food-messages': ART.meguFoodMessages,
       'megu-touch-messages': ART.meguTouchMessages,
+      'megu-thirst-messages': ART.meguThirstMessages,      
+      'megu-drink-messages': ART.meguDrinkMessages,      
       'megu-health': ART.meguHealth
     };
     this.load.on('loaderror', file => {
@@ -87,6 +89,8 @@ Object.assign(Main.prototype, {
     this.load.json('megu-messages', ART.meguMessages);
     this.load.json('megu-ikigai', ART.meguIkigai);
     this.load.json('megu-food-messages', ART.meguFoodMessages);
+    this.load.json('megu-thirst-messages', ART.meguThirstMessages);    
+    this.load.json('megu-drink-messages', ART.meguDrinkMessages);
     this.load.json('megu-bath-messages', ART.meguBathMessages);
     this.load.json('megu-touch-messages', ART.meguTouchMessages);
     this.load.json('megu-health', ART.meguHealth);

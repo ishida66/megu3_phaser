@@ -64,6 +64,8 @@ const ART = {
   meguMessages: 'assets/texts/messages.json',
   meguIkigai: 'assets/texts/ikigai.json',
   meguFoodMessages: 'assets/texts/food_message.json',
+  meguDrinkMessages: 'assets/texts/drink_message.json',
+  meguThirstMessages: 'assets/texts/thirst.json',
   meguBathMessages: 'assets/texts/bath_message.json',
   meguTouchMessages: 'assets/texts/touch_message.json',
   meguHealth: 'assets/texts/health.json',

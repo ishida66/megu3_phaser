@@ -62,7 +62,7 @@ refreshLocalizedData() {
         if (!item || item.id == null) return;
         const id = numericId(item.id);
         const entry = this.getLocalizedString(item.strings);
-        this.foodDescriptionById.set(id, { id, name: entry.name || `Food ${id}`, detail: entry.detail || '', classification: item.classification || '', nutrition: Number(item.nutrition) || 0, calorie: Number(item.calorie) || 0, exp: Number(item.exp) || 0, level: Number(item.level) || 0 });
+        this.foodDescriptionById.set(id, { id, name: entry.name || `Food ${id}`, detail: entry.detail || '', classification: item.classification || '', hydration: Number.isFinite(Number(item.hydration)) ? Number(item.hydration) : 0, isBeverage: ['beverages', 'beverage'].includes(String(item.classification || item.class || '').trim().toLowerCase()), nutrition: Number(item.nutrition) || 0, calorie: Number(item.calorie) || 0, exp: Number(item.exp) || 0, level: Number(item.level) || 0 });
       });
       (this.foodDefs || []).forEach(item => {
         const record = this.foodDescriptionById.get(numericId(item.id));
@@ -408,6 +408,7 @@ updateGameAttributeDisplay() {
       this.refreshBaseStatsValues();
       if (this.updateTopStatusHud) this.updateTopStatusHud();
       if (this.updateVoltageIcon) this.updateVoltageIcon();
+      if (this.updateThirstDisplay) this.updateThirstDisplay();
       persistGameAttributes();
     },
 applyCurrentMeguWeightBounds() {
@@ -453,6 +454,14 @@ startGameAttributeTracking() {
             const healthMax = 1000;
             const healthLoss = healthMax * 0.025 * (starvingMs / 3600000);
             GAME_ATTRIBUTES.health = Math.max(0, Math.round(Number(GAME_ATTRIBUTES.health) - healthLoss));
+          }
+          if (isMeguThirstEnabled() && !MeguRyokan.enrolled()) {
+            const elapsedHours = elapsedMs / 3600000;
+            const currentThirst = Number.isFinite(Number(GAME_ATTRIBUTES.thirst)) ? Number(GAME_ATTRIBUTES.thirst) : 100;
+            GAME_ATTRIBUTES.thirst = Phaser.Math.Clamp(currentThirst - elapsedHours * (100 / 24), 0, 100);
+            if (GAME_ATTRIBUTES.thirst <= 0) {
+              GAME_ATTRIBUTES.health = Math.max(0, Math.round(Number(GAME_ATTRIBUTES.health) - elapsedHours * 15));
+            }
           }
         }
         const cleanPrevious = Date.parse(GAME_ATTRIBUTES.cleanLastUpdatedAt || '');
@@ -549,6 +558,45 @@ startGameAttributeTracking() {
         this.gameAttributeInterval = null;
         this.hobbyRotationInterval = null;
       });
+    },
+getThirstGrade(value = GAME_ATTRIBUTES.thirst) {
+      const t = Number.isFinite(Number(value)) ? Number(value) : 100;
+      if (t <= 0) return 'dehydrated';
+      if (t < 30) return 'thirsty';
+      if (t < 70) return 'mild';
+      return 'hydrated';
+    },
+pickThirstMessage(grade = this.getThirstGrade()) {
+      const data = this.cache?.json?.get('megu-thirst-messages');
+      const pool = data?.application?.[grade] || data?.[grade] || [];
+      return Array.isArray(pool) && pool.length
+        ? pool[Phaser.Math.Between(0, pool.length - 1)]
+        : null;
+    },
+maybeShowThirstMessage(time) {
+      if (!isMeguThirstEnabled()) return;
+      if (this.visitingHouse || this.friendHouseTransition || GAME_ATTRIBUTES.inDaycare === true) return;
+      if (typeof MeguRyokan !== 'undefined' && MeguRyokan.enrolled()) return;
+      if (this.isUnifiedMenuBlockingHomeInput?.() || this.chargingRoomActive || this.gymActive || this.farmRoomActive) return;
+      const grade = this.getThirstGrade();
+      if (grade === 'hydrated') return;
+      const now = Number.isFinite(time) ? time : (this.time?.now || 0);
+      if (this.nextThirstMessageAt && now < this.nextThirstMessageAt) return;
+      const message = this.pickThirstMessage(grade);
+      if (!message) return;
+      const minDelay = grade === 'dehydrated' ? 18000 : grade === 'thirsty' ? 35000 : 75000;
+      const maxDelay = grade === 'dehydrated' ? 30000 : grade === 'thirsty' ? 60000 : 120000;
+      this.nextThirstMessageAt = now + Phaser.Math.Between(minDelay, maxDelay);
+      this.showMeguMessage?.(message, false, 0, true);
+    },
+updateThirstDisplay() {
+      if (this.thirstBarUi) {
+        this.thirstBarUi.forEach(o => { if (o?.active) o.destroy(); });
+        this.thirstBarUi = null;
+        this.thirstBarFill = null;
+        this.thirstBarLabel = null;
+      }
+      if (typeof this.updateTopStatusHud === 'function') this.updateTopStatusHud();
     },
 initializeBaseStatsPanel() {
       // Stats panel occupies y=644..844.

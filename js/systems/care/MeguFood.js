@@ -514,11 +514,36 @@ Object.assign(Main.prototype, {
       save();
     },
     eatSelectedFood() {
+    const getFoodHydration = (item, row = null) => {
+      const raw = item?.hydration ?? row?.hydration;
+      const num = Number(raw);
+      return Number.isFinite(num) ? num : 0;
+    };
+    const isBeverageFood = (item, row = null) => {
+      if (item?.isBeverage === true) return true;
+      const cls = String(item?.classification || row?.classification || row?.class || '').trim().toLowerCase();
+      return cls === 'beverages' || cls === 'beverage';
+      };
       const item = this.foodMenuDefs[this.foodSelected];
       const satietyMax = Math.max(0, Number(GAME_ATTRIBUTES.max_satiety) || 0);
       const satietyNow = Math.max(0, Number(GAME_ATTRIBUTES.satiety) || 0);
       if (!item || this.foodSequenceActive || this.foodActionActive) return;
-      if (satietyMax > 0 && satietyNow > satietyMax * 0.9) {
+      const thirstEnabled = isMeguThirstEnabled();
+      const foodRow = this.foodDescriptionById?.get(String(item.id)) || this.foodDescriptionById?.get(Number(item.id)) || null;
+      const isWater = Number(item.id) === 1;
+      const isBeverage = isBeverageFood(item, foodRow);
+      const hydrationDelta = getFoodHydration(item, foodRow);
+      const currentThirst = Number.isFinite(Number(GAME_ATTRIBUTES.thirst))
+        ? Phaser.Math.Clamp(Number(GAME_ATTRIBUTES.thirst), 0, 100)
+        : 100;
+
+      if (thirstEnabled && (isWater || (isBeverage && hydrationDelta > 0)) && currentThirst >= 100) {
+        this.showMeguMessage?.('Thirst is already full!', true, 2500, true);
+        return;
+      }
+      // Allow ID 1 (water) even when satiety is full when thirst mechanic is active.
+      const skipSatietyCap = thirstEnabled && isWater;
+      if (satietyMax > 0 && satietyNow > satietyMax * 0.9 && !skipSatietyCap) {
         this.showFoodReaction(0, true);
         return;
       }
@@ -617,7 +642,7 @@ Object.assign(Main.prototype, {
       if (this.foodProjectile && this.foodProjectile.active) this.foodProjectile.destroy();
       this.foodProjectile = null;
       if (this.foodProjectileShadow && this.foodProjectileShadow.active) this.foodProjectileShadow.destroy();
-      this.foodProjectileShadow = null;
+      this.foodProjectileShadow = null;      
       this.foodSequenceStage = 'eating';
       this.releaseUnusedFoodAtlases();
       const satietyCap = Math.max(0, Number(GAME_ATTRIBUTES.max_satiety) || 0);
@@ -628,20 +653,45 @@ Object.assign(Main.prototype, {
       const foodLevel = Number(this.foodSequenceItem && this.foodSequenceItem.level) || 0;
       const remainingSatiety = Math.max(0, satietyCap - currentSatiety);
       const levelNeed = remainingSatiety > 0 ? (currentLevel - foodLevel) / remainingSatiety : Infinity;
-      const foodPhrases = this.foodMessagePhrases || [];
-      if (foodPhrases.length) {
-        let reactionIndex;
-        if (levelNeed < 5) reactionIndex = foodPhrases.length - 1;
-        else if (levelNeed > 20) reactionIndex = Math.min(1, foodPhrases.length - 1);
-        else {
-          const topIndex = Math.min(1, foodPhrases.length - 1);
-          const bottomIndex = foodPhrases.length - 1;
-          const progress = Phaser.Math.Clamp((levelNeed - 5) / 15, 0, 1);
-          reactionIndex = Math.round(bottomIndex + (topIndex - bottomIndex) * progress);
+
+
+
+     const thirstEnabled = isMeguThirstEnabled();
+      const foodSeqItem = this.foodSequenceItem;
+      const foodSeqRow = foodSeqItem ? (this.foodDescriptionById?.get(String(foodSeqItem.id)) || this.foodDescriptionById?.get(Number(foodSeqItem.id)) || null) : null;
+      const seqClass = String(foodSeqItem?.classification || foodSeqRow?.classification || '').trim().toLowerCase();
+      const seqIsBeverage = foodSeqItem?.isBeverage === true || seqClass === 'beverages' || seqClass === 'beverage';
+      const rawSeqHydration = Number(foodSeqItem?.hydration ?? foodSeqRow?.hydration);
+      const seqHydration = Number.isFinite(rawSeqHydration) ? rawSeqHydration : 0;
+
+      if (thirstEnabled && seqIsBeverage) {
+        const drinkData = this.cache?.json?.get('megu-drink-messages');
+        const drinkPhrases = drinkData?.application?.food_message || drinkData?.application?.drink_message || drinkData?.food_message || [];
+        if (Array.isArray(drinkPhrases) && drinkPhrases.length) {
+          this.showMeguMessage?.(drinkPhrases[Phaser.Math.Between(0, drinkPhrases.length - 1)], false, 0, true);
         }
-        this.showFoodReaction(reactionIndex);
+      } else {
+        const foodPhrases = this.foodMessagePhrases || [];
+        if (foodPhrases.length) {
+          let reactionIndex;
+          if (levelNeed < 5) reactionIndex = foodPhrases.length - 1;
+          else if (levelNeed > 20) reactionIndex = Math.min(1, foodPhrases.length - 1);
+          else {
+            const topIndex = Math.min(1, foodPhrases.length - 1);
+            const bottomIndex = foodPhrases.length - 1;
+            const progress = Phaser.Math.Clamp((levelNeed - 5) / 15, 0, 1);
+            reactionIndex = Math.round(bottomIndex + (topIndex - bottomIndex) * progress);
+          }
+          this.showFoodReaction(reactionIndex);
+        }
+      }
+      if (thirstEnabled && seqHydration !== 0) {
+        const prevThirst = Number.isFinite(Number(GAME_ATTRIBUTES.thirst)) ? Number(GAME_ATTRIBUTES.thirst) : 100;
+        GAME_ATTRIBUTES.thirst = Phaser.Math.Clamp(prevThirst + seqHydration, 0, 100);
+        this.updateThirstDisplay?.();
       }
       GAME_ATTRIBUTES.satiety = Math.round(Math.min(satietyCap, currentSatiety + nutrition));
+      
       GAME_ATTRIBUTES.max_health = 1000;
       GAME_ATTRIBUTES.health = Math.round(Math.min(1000, Math.max(0, Number(GAME_ATTRIBUTES.health) || 0) + nutrition));
       const calorie = Phaser.Math.Clamp(Number(this.foodSequenceItem && this.foodSequenceItem.calorie) || 0, 0, 1200);

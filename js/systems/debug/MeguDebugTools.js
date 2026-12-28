@@ -245,11 +245,24 @@ initializeDebugControls() {
       this.checkDailyCharge?.();
       this.updateGameAttributeDisplay();
     });
+    this.debugReduceThirstButton = this.add.text(278, 192, '-25 Thirst', {
+      fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+      backgroundColor: '#8A3D35', padding: { x: 7, y: 5 }
+    }).setOrigin(0, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+    this.debugReduceThirstButton.on('pointerdown', (pointer, localX, localY, event) => {
+      if (event && event.stopPropagation) event.stopPropagation();
+      if (typeof meguHasRole !== 'function' || !meguHasRole('tester')) return;
+      const currentThirst = Number.isFinite(Number(GAME_ATTRIBUTES.thirst)) ? Number(GAME_ATTRIBUTES.thirst) : 100;
+      GAME_ATTRIBUTES.thirst = Phaser.Math.Clamp(currentThirst - 25, 0, 100);
+      save();
+      this.updateGameAttributeDisplay();
+    });
     const debugControls = [this.setSatietyZeroButton, this.setHealthZeroButton,
       this.resetLevelFriendshipButton, this.giveAllInventoryDebugButton,
       this.clearInventoryAndHousesDebugButton, this.addFiftyLevelsFriendshipDebugButton,
       this.debugEvolveButton, this.debugDevolveButton,
-      this.debugGiveChargeButton, this.debugRedoDailyLoginButton];
+      this.debugGiveChargeButton, this.debugRedoDailyLoginButton,
+      this.debugReduceThirstButton];
     const debugAllowed = typeof meguHasRole === 'function' && meguHasRole('tester');
     debugControls.forEach(control => {
       control.setVisible(debugAllowed);

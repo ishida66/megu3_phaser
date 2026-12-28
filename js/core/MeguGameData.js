@@ -42,7 +42,7 @@ const DEFAULT_GAME_ATTRIBUTES = {
   elixir: 0, voltamin: 0, voltaminLite: 0, betaVoltamin: 0, superVoltamin: 0, devoMedicine: 0, superDevoMedicine: 0, rainbowZ: 0, regularFlightTicket: 0, goldenFlightTicket: 0,
   pastPetIds: [], pastShinyPetIds: [], sumoCareer: { rankIndex: 0, rankPoints: 0, archetype: '', promotion: null, wins: 0, losses: 0, ozekiDefeats: 0 },
   sumoCharacterStats: {}, sumoTrainingLastFreeDay: '', sumoTrainingFreeCount: 0, race_skill: 'explosive_start', lastBossRaceDay: '',
-  satiety: 500, max_satiety: 1000, hygiene: 100, hygieneLastUpdatedAt: '', clean: 100, cleanLastUpdatedAt: '', friendship: 999999, max_friendship: 999999,
+  satiety: 500, max_satiety: 1000, thirst: 100, hygiene: 100, hygieneLastUpdatedAt: '', clean: 100, cleanLastUpdatedAt: '', friendship: 999999, max_friendship: 999999,
   satisfaction: 'planting tomatoes.', honor: 0, honorUnlockedIndex: 0, honorSelectedIndex: 0, honorCompetitionBonus: 0, sumoHonorHighestRankIndex: 0, sumoHonorTopClassAwarded: false, sumoHonorDaiYokozunaAwarded: false, jockeyHonorClasses: [], jockeyHonorTopClassAwarded: false, jockeyHonorBossAwarded: false, ballTossMaxRecord: 0, jumpRopeMaxRecord: 0, hobbyNextChangeAt: 0
 };
 function isMeguLowSatiety(attributes = GAME_ATTRIBUTES) {
@@ -65,6 +65,9 @@ function loadGameAttributes() {
     attributes.jumpRopeMaxRecord = Number.isFinite(Number(attributes.jumpRopeMaxRecord)) ? Math.max(0, Math.trunc(Number(attributes.jumpRopeMaxRecord))) : 0;
     attributes.satiety = Math.max(0, Math.round(Number(attributes.satiety)));
     attributes.max_satiety = Number.isFinite(Number(attributes.max_satiety)) ? Math.max(0, Math.round(Number(attributes.max_satiety))) : 1000;
+    attributes.thirst = Number.isFinite(Number(attributes.thirst))
+      ? Phaser.Math.Clamp(Number(attributes.thirst), 0, 100)
+      : 100;
     // Health now uses a 0–1000 scale. Preserve the percentage from older 0–100 saves.
     const savedHealthMax = saved.max_health != null ? Number(saved.max_health) : 100;
     const savedHealth = Number(attributes.health);
@@ -264,4 +267,22 @@ function applyExerciseCost(weightReduction, satietyFraction, mainScene = null) {
     const scene = mainScene || (window.game && window.game.scene ? window.game.scene.getScene('default') : null);
     if (scene && typeof scene.updateGameAttributeDisplay === 'function') scene.updateGameAttributeDisplay();
   } catch (e) { console.warn('[MEGU] Could not refresh stats after exercise cost', e); }
+}
+function isMeguThirstEnabled() {
+  return typeof meguHasRole === 'function' && meguHasRole('tester');
+}
+
+function applyThirstCost(amount, scene = null) {
+  if (!isMeguThirstEnabled()) return false;
+  const loss = Number(amount);
+  if (!Number.isFinite(loss) || loss === 0) return false;
+  const current = Number.isFinite(Number(GAME_ATTRIBUTES.thirst))
+    ? Number(GAME_ATTRIBUTES.thirst)
+    : 100;
+  GAME_ATTRIBUTES.thirst = Phaser.Math.Clamp(current - loss, 0, 100);
+  if (scene) {
+    if (typeof scene.updateGameAttributeDisplay === 'function') scene.updateGameAttributeDisplay();
+    if (typeof scene.updateThirstDisplay === 'function') scene.updateThirstDisplay();
+  }
+  return true;
 }

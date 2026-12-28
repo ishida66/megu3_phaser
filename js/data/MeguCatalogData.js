@@ -361,6 +361,8 @@ Object.assign(Main.prototype, {
         name: text.name || `Food ${item.id}`,
         detail: text.detail || '',
         classification: item.classification || '',
+        hydration: Number.isFinite(Number(item.hydration)) ? Number(item.hydration) : 0,
+        isBeverage: ['beverages'].includes(String(item.classification || item.class || '').trim().toLowerCase()),
         nutrition: Number(item.nutrition) || 0,
         calorie: Number(item.calorie) || 0,
         exp: Number(item.exp) || 0,
@@ -391,6 +393,8 @@ Object.assign(Main.prototype, {
           name: localized && localized.name ? localized.name : cleanFrame,
           detail: localized && localized.detail ? localized.detail : '',
           classification: localized && localized.classification ? localized.classification : '',
+          hydration: localized && Number.isFinite(Number(localized.hydration)) ? Number(localized.hydration) : 0,
+          isBeverage: !!(localized && localized.isBeverage),
           effect: foodEffectsById.get(foodId) ?? null,
           nutrition: localized ? localized.nutrition : 0,
           calorie: localized ? localized.calorie : 0,
@@ -409,8 +413,8 @@ Object.assign(Main.prototype, {
       this.foodDefs = foodDescriptionRows.map(item => {
         const id = normalizeNumericId(item.id);
         const strings = Array.isArray(item.strings) ? item.strings : [];
-        const text = this.getLocalizedString(strings);
-        return { id, key: 'food-atlas-0', frame: `FD${id}-2x`, name: text.name || `Food ${id}`, detail: text.detail || '', classification: item.classification || '', effect: item.effect ?? null, nutrition: Number(item.nutrition) || 0, calorie: Number(item.calorie) || 0, exp: Number(item.exp) || 0, level: Number(item.level) || 0, price: Number(item.price) || 0, not_sale: item.not_sale, width: 64, height: 64 };
+        const text = this.getLocalizedString(strings);        
+        return { id, key: 'food-atlas-0', frame: `FD${id}-2x`, name: text.name || `Food ${id}`, detail: text.detail || '', classification: item.classification || '', hydration: Number.isFinite(Number(item.hydration)) ? Number(item.hydration) : 0, isBeverage: ['beverages'].includes(String(item.classification || item.class || '').trim().toLowerCase()), effect: item.effect ?? null, nutrition: Number(item.nutrition) || 0, calorie: Number(item.calorie) || 0, exp: Number(item.exp) || 0, level: Number(item.level) || 0, price: Number(item.price) || 0, not_sale: item.not_sale, width: 64, height: 64 };
       });
     }
     this.foodDefs.sort((a, b) => {

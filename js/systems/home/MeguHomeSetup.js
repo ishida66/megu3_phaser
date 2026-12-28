@@ -276,8 +276,9 @@ Object.assign(Main.prototype, {
       this.topStatusHud = [];
       const statusRows = [
         { key: 'satiety', label: 'SATIETY', color: 0xFF9A36 },
-        { key: 'health', label: 'HEALTH', color: 0xF04444 },
-        { key: 'experience', label: `LVL ${GAME_ATTRIBUTES.level}`, color: 0x42D66B }
+        { key: 'health', label: 'HEALTH', color: 0xF04444 },        
+        { key: 'experience', label: `LVL ${GAME_ATTRIBUTES.level}`, color: 0x42D66B },
+        { key: 'thirst', label: 'THIRST', color: 0x38B6FF },
       ];
       // Each HUD row has a 212x26 translucent rounded black backing.
       // The 200x14 colored meter is centered inside it; its empty area stays
@@ -288,7 +289,7 @@ Object.assign(Main.prototype, {
       const statusBarHeight = 14;
       const statusBackingX = W - 6 - statusBackingWidth;
       const statusStartY = 22;
-      const statusBackingGap = 14; // Exact clear space between adjacent black backings.
+      const statusBackingGap = 16; // Exact clear space between adjacent black backings.
       const statusRowGap = statusBackingHeight + statusBackingGap;
       statusRows.forEach((row, index) => {
         const y = statusStartY + index * statusRowGap;
@@ -309,14 +310,19 @@ Object.assign(Main.prototype, {
       });
       this.updateTopStatusHud = () => {
         const a = this.currentGameAttributeSnapshot();
-        const rows = [
-          { fraction: Number(a.max_satiety) > 0 ? Number(a.satiety) / Number(a.max_satiety) : 0 },
-          { fraction: Number(a.max_health) > 0 ? Number(a.health) / Number(a.max_health) : 0 },
-          { fraction: Number(a.max_friendship) > 0 ? Number(a.friendship) / Number(a.max_friendship) : 0 }
-        ];
-        this.topStatusHud.forEach((item, index) => {
-          if (index === 2) item.label.setText(`LVL ${a.level}`);
-          const fraction = Phaser.Math.Clamp(Number(rows[index].fraction) || 0, 0, 1);
+        const fractions = {
+          satiety: Number(a.max_satiety) > 0 ? Number(a.satiety) / Number(a.max_satiety) : 0,
+          health: Number(a.max_health) > 0 ? Number(a.health) / Number(a.max_health) : 0,
+          experience: Number(a.max_friendship) > 0 ? Number(a.friendship) / Number(a.max_friendship) : 0,
+          thirst: (Number.isFinite(Number(a.thirst)) ? Number(a.thirst) : 100) / 100
+        };
+        this.topStatusHud.forEach(item => {
+          const visible = item.key !== 'thirst' || isMeguThirstEnabled();
+          item.label.setVisible(visible);
+          item.bar.setVisible(visible);
+          if (!visible) return;
+          if (item.key === 'experience') item.label.setText(`LVL ${a.level}`);
+          const fraction = Phaser.Math.Clamp(Number(fractions[item.key]) || 0, 0, 1);
           item.bar.clear();
           // Soft black panel behind the meter. The unfilled meter interior is
           // intentionally left transparent so the panel remains visible through it.

@@ -270,6 +270,12 @@ Object.assign(Main.prototype, {
     const isLowSatiety = maxSatietyVal > 0 ? (satietyVal / maxSatietyVal) < 0.2 : satietyVal < 20;
     const lowSatietyIdle = !healthIncapacitated && !moving && !clicked && !foodPose && !idleStillActive &&
       isLowSatiety && this.textures.exists(atlasKey) && this.textures.get(atlasKey).has(lowSatietyFrame);
+    const thirstEnabled = isMeguThirstEnabled();
+    const thirstVal = Number.isFinite(Number(GAME_ATTRIBUTES.thirst)) ? Number(GAME_ATTRIBUTES.thirst) : 100;
+    const dehydratedIdle = thirstEnabled && !healthIncapacitated && !moving && !clicked && !foodPose && !idleStillActive &&
+      thirstVal <= 0;
+    const thirstyIdle = thirstEnabled && !healthIncapacitated && !dehydratedIdle && !moving && !clicked && !foodPose && !idleStillActive &&
+      thirstVal < 30;
     const frameA = moving ? atlasKey + '_3-2x' : atlasKey + '_5-2x';
     const frameB = moving ? atlasKey + '_4-2x' : atlasKey + '_6-2x';
     // Walking frames toggle only when the character's position is updated.
@@ -300,7 +306,8 @@ Object.assign(Main.prototype, {
       const characterFlipX = idleStillActive ? ((this.look > 0) !== this.idleStillMirror) : (this.look > 0);
       const characterDepth = ((this.daycareRoomActive || this.farmRoomActive) ? 50001 : 4) + (this.pet.y - 400) * 0.01;
       let requestedState = null;
-      if (healthIncapacitated || lowSatietyIdle) requestedState = MeguRenderer.STATES.VERY_SAD;
+      if (healthIncapacitated || lowSatietyIdle || dehydratedIdle) requestedState = MeguRenderer.STATES.VERY_SAD;
+      else if (thirstyIdle) requestedState = MeguRenderer.STATES.WORRIED;
       else if (levelUpCelebrationActive || foodPose) requestedState = MeguRenderer.STATES.VERY_HAPPY;
       else if (petClickFrameActive) {
         const match = String(this.petClickFrame || '').match(/_(9|10|11|12|13)(?:-2x)?$/);
@@ -323,6 +330,7 @@ Object.assign(Main.prototype, {
       this.syncMeguMenuVisibility();
       this.meguRenderer.update(time, delta);
       this.updateAccessoryHomeOverlay();
+      this.maybeShowThirstMessage?.(time);
 
     } else if (!this.editMode && !homeRendererSprite) {
       // Only draw the legacy fallback when no renderer exists. Do not hide a
