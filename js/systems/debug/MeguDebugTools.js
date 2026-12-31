@@ -35,6 +35,7 @@ Object.assign(Main.prototype, {
         record.training = { power:0, agility:0, technique:0, endurance:0 };
         delete record.debugMaxed;
         record.stats = { power:5, agility:5, technique:5, endurance:5 };
+        
         save();
       });
       makeButton(435, 345, `MAX ALL STATS\nP/E ${getCharacterStatCap('power', characterId, GAME_ATTRIBUTES.shiny === true)} · A/T ${getCharacterStatCap('agility', characterId, GAME_ATTRIBUTES.shiny === true)}`, 0x477e55, () => {
@@ -257,12 +258,46 @@ initializeDebugControls() {
       save();
       this.updateGameAttributeDisplay();
     });
+this.debugPassDayButton = this.add.text(365, 192, 'Pass a Day', {
+      fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#FFFFFF',
+      backgroundColor: '#3B6E4C', padding: { x: 7, y: 5 }
+    }).setOrigin(0, 0).setDepth(30.2).setInteractive({ useHandCursor: true });
+    this.debugPassDayButton.on('pointerdown', (pointer, localX, localY, event) => {
+      if (event && event.stopPropagation) event.stopPropagation();
+      if (typeof meguHasRole !== 'function' || !meguHasRole('tester')) return;
+
+      // Reset daily charge & natural evolution once-per-day locks.
+      GAME_ATTRIBUTES.lastDailyChargeDay = '';
+      GAME_ATTRIBUTES.lastNaturalEvolutionDay = '';
+
+      // Reset Gym daily free training allowance.
+      GAME_ATTRIBUTES.sumoTrainingLastFreeDay = '';
+      GAME_ATTRIBUTES.sumoTrainingFreeCount = 0;
+
+      // Advance active Farm crop by 1 day (if growing).
+      if (GAME_ATTRIBUTES.farmCrop && !GAME_ATTRIBUTES.farmCrop.ready) {
+        GAME_ATTRIBUTES.farmCrop.day = (Number(GAME_ATTRIBUTES.farmCrop.day) || 0) - 1;
+      }
+
+      if (!this.dailyChargeAnimationRun) this.pendingFullChargeEvolution = false;
+      // Reset 30-day login bonus claim day and re-trigger its check.
+      if (GAME_ATTRIBUTES.loginBonus && typeof GAME_ATTRIBUTES.loginBonus === 'object') {
+        GAME_ATTRIBUTES.loginBonus.lastClaimDay = '';
+        // Uncomment if you want Pass a Day to restart the 30-day cycle after day 30:
+        // if (GAME_ATTRIBUTES.loginBonus.claimed >= 30) GAME_ATTRIBUTES.loginBonus.claimed = 0;
+      }
+      this.resetLoginBonusCheck?.();
+      save();
+      this.checkDailyCharge?.();
+      this.updateGameAttributeDisplay();
+      this.showMeguMessage?.('Passed 1 day (debug).', true, 2000, true);
+    });
     const debugControls = [this.setSatietyZeroButton, this.setHealthZeroButton,
       this.resetLevelFriendshipButton, this.giveAllInventoryDebugButton,
       this.clearInventoryAndHousesDebugButton, this.addFiftyLevelsFriendshipDebugButton,
       this.debugEvolveButton, this.debugDevolveButton,
       this.debugGiveChargeButton, this.debugRedoDailyLoginButton,
-      this.debugReduceThirstButton];
+      this.debugReduceThirstButton, this.debugPassDayButton];
     const debugAllowed = typeof meguHasRole === 'function' && meguHasRole('tester');
     debugControls.forEach(control => {
       control.setVisible(debugAllowed);

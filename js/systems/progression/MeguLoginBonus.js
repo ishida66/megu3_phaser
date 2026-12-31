@@ -89,6 +89,10 @@ initializeLoginBonus() {
       if(dialog&&(!ready()||meguAuthUser.id!==owner||!visible))close();
       if(visible)button.setText('LOGIN BONUS TEST');
     }});
+    this.resetLoginBonusCheck = () => {
+      checkedOwner = null;
+      checkedDay = null;
+    };
     this.events.on('sleep',close); this.events.on('pause',close);
     this.events.once('shutdown',()=>{close();timer.remove();this.events.off('sleep',close);this.events.off('pause',close);});
   }

@@ -410,20 +410,24 @@ Object.assign(Main.prototype, {
         if (GAME_ATTRIBUTES.charge < 4) return;
         const triggerDay = localCalendarDay(new Date());
         if (GAME_ATTRIBUTES.lastNaturalEvolutionDay === triggerDay) return;
-        // Mark today before launching so cancelling or returning home won't re-trigger.
-        GAME_ATTRIBUTES.lastNaturalEvolutionDay = triggerDay;
-        persistGameAttributes();
 
-        this.showMedicineNotice('MEGU fully charge');
         const currentDef = this.characterDefs[getCharacterIndex(this.characterDefs)] || null;
         const currentId = String(currentDef && currentDef.id || GAME_ATTRIBUTES.petId || '');
         const candidates = this.getEvolutionCandidates(currentId);
+        let started = false;
         if (candidates.length === 1) {
-          this.switchMeguById(candidates[0], 'evolve', { natural: true });
+          started = this.switchMeguById(candidates[0], 'evolve', { natural: true });
         } else if (candidates.length > 1) {
           this.openEvolutionPicker(candidates, { natural: true });
+          started = !!(this.evolutionPickerObjects && this.evolutionPickerObjects.length);
         } else {
           console.warn(`[MEGU] No valid evolution target is defined for character ${currentId}; charge remains at ${GAME_ATTRIBUTES.charge}.`);
+        }
+        if (started) {
+          // Mark today only after the transition or picker actually opened.
+          GAME_ATTRIBUTES.lastNaturalEvolutionDay = triggerDay;
+          persistGameAttributes();
+          this.showMedicineNotice('MEGU fully charge');
         }
         this.updateGameAttributeDisplay();
       };
@@ -856,7 +860,10 @@ playDailyChargeAnimation() {
         run.timers.length = 0;
         run.tweens.length = 0;
         run.images.length = 0;
-        if (this.dailyChargeAnimationRun === run) this.dailyChargeAnimationRun = null;
+        if (this.dailyChargeAnimationRun === run) {
+          this.dailyChargeAnimationRun = null;
+          this.pendingFullChargeEvolution = false;
+        }
       };
       run.cleanup = cleanup;
       this.dailyChargeAnimationRun = run;
