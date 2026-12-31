@@ -23,9 +23,12 @@ initializeLoginBonus() {
     let simulation = false, offset = 0, test = fresh(), dialog = null, owner = null;
     let checkedOwner = null, checkedDay = null;
     const grant = current => {
-      for (const r of config.days[current.claimed].rewards) GAME_ATTRIBUTES[r.item] = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[r.item]) || 0)) + r.quantity;
-      GAME_ATTRIBUTES.loginBonus = {...current, claimed:current.claimed+1, lastClaimDay:localCalendarDay()};
-      showReward(config.days[current.claimed]); scene.updateGoldHud?.(); scene.updateMedicineHud?.();
+      const index = current.claimed >= 30 ? 0 : current.claimed;
+      const dayEntry = config.days[index];
+      if (!dayEntry) return;
+      for (const r of dayEntry.rewards) GAME_ATTRIBUTES[r.item] = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES[r.item]) || 0)) + r.quantity;
+      GAME_ATTRIBUTES.loginBonus = { ...current, claimed: index + 1, lastClaimDay: localCalendarDay() };
+      showReward(dayEntry); scene.updateGoldHud?.(); scene.updateMedicineHud?.();
     };
     const showReward = (day, preview = false) => {
       scene.queueItemRewards(day.rewards.map(r => ({ key:r.item, quantity:r.quantity })),
@@ -33,7 +36,7 @@ initializeLoginBonus() {
     };
     const date = () => { const d = new Date(); if (simulation) d.setDate(d.getDate()+offset); return localCalendarDay(d); };
     const state = () => simulation ? test : real();
-    const eligible = s => s.claimed < 30 && (!s.lastClaimDay || date() > s.lastClaimDay);
+    const eligible = s => !s.lastClaimDay || date() > s.lastClaimDay;
     const button = this.add.text(20, 80, 'LOGIN BONUS', {fontFamily:'Arial',fontSize:'13px',fontStyle:'bold',color:'#ffffff',backgroundColor:'#76506e',padding:{x:8,y:6}}).setDepth(30.2).setInteractive({useHandCursor:true});
     const close = () => { if (dialog) { dialog.close(); dialog.remove(); dialog = null; } };
     const make = (tag, text, parent) => { const e = document.createElement(tag); if (text) e.textContent=text; parent?.appendChild(e); return e; };
@@ -44,8 +47,9 @@ initializeLoginBonus() {
       make('h2','30-Day Login Bonus',dialog).style.margin='0 0 8px';
       make('div',`${simulation?'TEST MODE — no real rewards':'Daily rewards'} | ${date()} | ${s.claimed}/30 claimed`,dialog);
       const grid = make('div','',dialog); grid.style.cssText='display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:12px 0';
+      const displayClaimed = s.claimed >= 30 && eligible(s) ? 0 : s.claimed;
       config.days.forEach(day => {
-        const claimed = day.day <= s.claimed, next = day.day === s.claimed+1;
+        const claimed = day.day <= displayClaimed, next = day.day === displayClaimed + 1;
         const cell=make('div','',grid); cell.style.cssText=`padding:6px 3px;border:1px solid #bda9b5;border-radius:6px;text-align:center;min-height:60px;background:${claimed?'#d8ead9':next?'#ffe5a5':'#f3edf1'};font-size:11px;overflow-wrap:anywhere`;
         make('strong',`Day ${day.day}`,cell);
         day.rewards.forEach(r=>make('div',`${scene.specialRewardName(r.item)} ×${r.quantity.toLocaleString()}`,cell));
@@ -53,12 +57,13 @@ initializeLoginBonus() {
       });
       const controls=make('div','',dialog); controls.style.cssText='display:flex;flex-wrap:wrap;gap:6px;justify-content:center';
       const action=(label,fn,disabled=false)=>{const b=make('button',label,controls); b.type='button'; b.disabled=disabled; b.style.cssText='padding:8px;border:1px solid #9b8394;border-radius:6px;cursor:pointer'; b.onclick=fn; return b;};
-      action(s.claimed===30?'Completed':eligible(s)?'Claim reward':'Already claimed',()=>{
+      action(eligible(s)?'Claim reward':(s.claimed>=30?'Completed':'Already claimed'),()=>{
         if (!ready() || meguAuthUser.id!==owner || (simulation&&!tester())) return close();
         const current=state(); if (!eligible(current)) return render();
-        const next={...current,claimed:current.claimed+1,lastClaimDay:date()};
+        const index = current.claimed >= 30 ? 0 : current.claimed;
+        const next={...current,claimed:index+1,lastClaimDay:date()};
         if (!simulation) return;
-        test=next; const day=config.days[current.claimed]; close(); showReward(day,true);
+        test=next; const day=config.days[index]; close(); showReward(day,true);
       },!eligible(s));
       action('Close',close);
       if(tester()) {
