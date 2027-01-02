@@ -154,6 +154,28 @@ async function claimMeguPendingGifts() {
     scene?.updateMedicineHud?.();
     if (scene?.foodOpen) scene.updateFoodMenu?.();
     if (scene?.fOpen) scene.updateFurnitureMenu?.();
+
+    // Queue a reward notification popup for each received gift once the Main scene is ready.
+    const notify = () => {
+      const main = window.game?.scene?.getScene('default');
+      if (!main || !main.scene?.isActive?.() || typeof main.queueItemRewards !== 'function' ||
+          (!main.foodDefs?.length && !main.furnitureDefs?.length)) {
+        window.setTimeout(notify, 500);
+        return;
+      }
+      gifts.forEach(gift => {
+        const sender = String(gift.sender_username || gift.senderUsername || 'A friend').trim();
+        const quantity = Math.max(1, Math.trunc(Number(gift.quantity) || 1));
+        const reward = gift.category === 'special'
+          ? { key: String(gift.item_id || ''), quantity }
+          : { type: gift.category === 'furniture' ? 'furniture' : 'food', id: String(gift.item_id), quantity };
+        main.queueItemRewards([reward], {
+          prefix: `Gift from ${sender}!`,
+          confirmOk: true
+        });
+      });
+    };
+    notify();
   }
   return gifts;
 }
