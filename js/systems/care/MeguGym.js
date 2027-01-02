@@ -61,7 +61,7 @@ Object.assign(Main.prototype, {
     }
     const style = { fontFamily: 'sans-serif', fontSize: '16px', color: '#c9ff9f', stroke: '#18351b', strokeThickness: 3, align: 'center', wordWrap: { width: 420 } };
     const statLabel = String(result.statKey || '').toUpperCase();
-    add(this.add.text(cx, top + 137, 'Training Complete!', style).setOrigin(0.5).setDepth(depth + 2));
+    add(this.add.text(cx, top + 137, result.isCritical ? 'CRITICAL Training Complete!' : 'Training Complete!', style).setOrigin(0.5).setDepth(depth + 2));
     add(this.add.text(
       cx,
       top + 202,
@@ -132,14 +132,20 @@ Object.assign(Main.prototype, {
         else if (hasBonus) MeguFoodEffects.consumeCredit('gym');
         else GAME_ATTRIBUTES.elixir = Math.max(0, Math.trunc(Number(GAME_ATTRIBUTES.elixir) || 0) - 1);
         const beforeValue = Math.trunc(Number(record.stats[statKey]) || 5);
-        record.training[statKey] = Math.max(0, Math.trunc(Number(record.training[statKey]) || 0)) + 1;
-        const afterValue = Phaser.Math.Clamp(beforeValue + 1, 5, cap);
-        record.stats[statKey] = afterValue;
+        const baseCritChance = 0.05; // Set to 0 if criticals should only happen with food buffs.
+        const critBonusPct = typeof MeguFoodEffects !== 'undefined' && typeof MeguFoodEffects.buffAmount === 'function'
+          ? MeguFoodEffects.buffAmount('gym_crit_chance') : 0;
+        const isCritical = Math.random() < Phaser.Math.Clamp(baseCritChance + critBonusPct / 100, 0, 1);
+        const statStep = isCritical ? 2 : 1;
+        const afterValue = Phaser.Math.Clamp(beforeValue + statStep, 5, cap);
         const gained = afterValue - beforeValue;
-        applyExerciseCost(weightCost ? Math.max(0, Number(GAME_ATTRIBUTES.weight) || 0) * 0.10 : 0, 0.30, 0.10, this);
+        record.stats[statKey] = afterValue;
+        record.training[statKey] = Math.max(0, Math.trunc(Number(record.training[statKey]) || 0)) + Math.max(1, gained);
+        applyExerciseCost(weightCost ? Math.max(0, Number(GAME_ATTRIBUTES.weight) || 0) * 0.10 : 0, 0.30, this, 0.10);
         applyHygieneCost(30, this);
         save(); this.updateMedicineHud?.(); this.refreshGymAttributeHud?.();
-        const result = { statKey, gained, beforeValue, afterValue, cap };
+        const result = { statKey, gained, beforeValue, afterValue, cap, isCritical: isCritical && gained > 1 }; 
+
         const started = this.startGymTrainingExercise(statKey);
         if (started) this.pendingGymResult = result;
         else this.openGymTrainingResult(result);

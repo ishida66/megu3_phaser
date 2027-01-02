@@ -298,6 +298,13 @@ this.debugPassDayButton = this.add.text(365, 192, 'Pass a Day', {
       this.debugEvolveButton, this.debugDevolveButton,
       this.debugGiveChargeButton, this.debugRedoDailyLoginButton,
       this.debugReduceThirstButton, this.debugPassDayButton];
+    const showDebug = typeof meguHasRole === 'function' && meguHasRole('tester');
+    this.debugControls = debugControls;
+    debugControls.forEach(control => {
+      if (!control) return;
+      control.setVisible(showDebug);
+      if (control.input) control.input.enabled = showDebug;
+    });
     const debugAllowed = typeof meguHasRole === 'function' && meguHasRole('tester');
     debugControls.forEach(control => {
       control.setVisible(debugAllowed);

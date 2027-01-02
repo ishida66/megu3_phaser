@@ -430,16 +430,20 @@ window.SurfMode = class SurfMode extends Phaser.Scene {
     this.flipOffset = 0;
     this.spinMirror = 1;
     this.grinding = false;
-    const gold = Math.floor(this.score / 2);
+    const baseGold = Math.floor(this.score / 2);
+    const surfGoldBonusPct = typeof MeguFoodEffects !== 'undefined' && typeof MeguFoodEffects.buffAmount === 'function'
+      ? MeguFoodEffects.buffAmount('surf_gold_bonus') : 0;
+    const gold = Math.round(baseGold * (1 + surfGoldBonusPct / 100));
     if (gold > 0) {
       if (typeof this.home.changeGold === 'function') this.home.changeGold(gold);
       else { GAME_ATTRIBUTES.gold = (Number(GAME_ATTRIBUTES.gold) || 0) + gold; }
     }
     if (typeof applyExerciseCost === 'function') {
-      applyExerciseCost(0, 0.30, 0.25, this.home);
+      applyExerciseCost(0, 0.30, this.home, 0.25);
     }
     save();
-    this.message.setText(`FINISHED!\n${this.score} points\n+${gold} GOLD`);
+    const bonusNote = surfGoldBonusPct > 0 ? ` (+${surfGoldBonusPct}% bonus!)` : '';
+    this.message.setText(`FINISHED!\n${this.score} points\n+${gold} GOLD${bonusNote}`);
     this.help.setText('Returning home…');
     this.time.delayedCall(3000, () => this.leave());
   }

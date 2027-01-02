@@ -19,11 +19,29 @@ const MeguFoodEffects = (() => {
     if (!save.foodEffectCharges || typeof save.foodEffectCharges !== 'object' || Array.isArray(save.foodEffectCharges)) save.foodEffectCharges = {};
     save.foodEffectCharges[stat] = clamp(count, 0, Number.MAX_SAFE_INTEGER);
   }
+  const timedBuffStats = Object.freeze(['gym_crit_chance', 'surf_gold_bonus']);
   function consumeCredit(stat, save = GAME_ATTRIBUTES) {
     const count = credits(stat, save);
     if (!count) return false;
     setCredits(stat, count - 1, save);
     return true;
+  }
+  function buffAmount(stat, save = GAME_ATTRIBUTES, now = Date.now()) {
+    if (!timedBuffStats.includes(stat)) return 0;
+    const entry = save.foodEffectBuffs?.[stat];
+    if (!entry || typeof entry !== 'object') return 0;
+    if (number(entry.expiresAt) <= now) return 0;
+    return Math.max(0, number(entry.amount));
+  }
+  function setBuff(stat, amount, durationMs, save = GAME_ATTRIBUTES, now = Date.now()) {
+    if (!save.foodEffectBuffs || typeof save.foodEffectBuffs !== 'object' || Array.isArray(save.foodEffectBuffs)) {
+      save.foodEffectBuffs = {};
+    }
+    const current = buffAmount(stat, save, now);
+    save.foodEffectBuffs[stat] = {
+      amount: Math.max(current, amount),
+      expiresAt: Math.round(now + durationMs)
+    };
   }
   function applyOne(effect, scene, save = GAME_ATTRIBUTES, now = Date.now()) {
     if (!effect || typeof effect !== 'object' || !Number.isSafeInteger(effect.amount)
@@ -77,9 +95,32 @@ const MeguFoodEffects = (() => {
     if (type === 'reset_cooldown' && stat === 'walk' && effect.amount > 0) {
       const before = number(save.walkCooldownUntil);
       if (before <= now) return false;
-      const next = effect.unit === 'flat' ? 0 : Math.max(0, before - 8 * 3600000 * effect.amount / 100);
+      const reductionMs = (effect.unit === 'percentage_max' || effect.unit === 'percent_max')
+        ? 8 * 3600000 * effect.amount / 100
+        : effect.amount * 3600000;
+      const next = Math.max(0, before - reductionMs);
       save.walkCooldownUntil = next <= now ? 0 : Math.round(next);
       return save.walkCooldownUntil !== before;
+    }
+    if (type === 'timed_buff' && timedBuffStats.includes(stat) && effect.amount > 0) {
+      // Lasts 1 hour (3,600,000 ms); refreshes timer and keeps the stronger buff if active.
+      setBuff(stat, effect.amount, 3600000, save, now);
+      return true;
+    }
+    if (type === 'level_up' && effect.amount > 0) {
+      if (!scene || typeof scene.addFriendship !== 'function') return false;
+      const count = Math.min(50, Math.max(1, integer(effect.amount, 1)));
+      let leveled = false;
+      for (let i = 0; i < count; i++) {
+        const maxF = Math.max(0, number(save.max_friendship));
+        const curF = Math.max(0, number(save.friendship));
+        const needed = Math.max(1, maxF - curF);
+        const beforeLevel = integer(save.level);
+        scene.addFriendship(needed, 'food-level-up');
+        if (integer(save.level) > beforeLevel) leveled = true;
+        else break; // Already at max level.
+      }
+      return leveled;
     }
     if (type === 'add_charge' && effect.amount > 0) {
       if (stat === 'charge') {
@@ -107,7 +148,7 @@ const MeguFoodEffects = (() => {
       }
     }
   }
-  return Object.freeze({ apply, applyOne, credits, consumeCredit });
+  return Object.freeze({ apply, applyOne, credits, consumeCredit, buffAmount });
 })();
 
 Object.assign(Main.prototype, {
